@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subject, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
@@ -14,6 +14,7 @@ import {
 import { FlightsApi } from '../../api/flights-api';
 import { Clock } from '../../core/clock';
 import { FlightResults } from '../flight-results/flight-results';
+import { DEFAULT_SORT_ORDER, SortOrder } from '../flight-sort';
 import { SearchForm } from '../search-form/search-form';
 import {
   PartialSearch,
@@ -92,6 +93,13 @@ export class SearchPage {
     ),
     { initialValue: IDLE },
   );
+
+  /**
+   * How the results are ordered. It lives here, not in the results, so it
+   * survives a new search; and not in the URL, so changing it runs no search
+   * (docs/architecture.md, section 6).
+   */
+  protected readonly sortOrder = signal<SortOrder>(DEFAULT_SORT_ORDER);
 
   protected readonly searching = computed(() => this.state().kind === 'loading');
 

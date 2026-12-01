@@ -57,9 +57,41 @@ describe('FlightResults', () => {
     await fixture.whenStable();
   }
 
-  function cells(row: number): string[] {
-    const tr = element.querySelectorAll('tbody tr')[row];
-    return [...tr.querySelectorAll('td')].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
+  function row(flightNumber: string): HTMLTableRowElement {
+    return [...element.querySelectorAll<HTMLTableRowElement>('tbody tr')].find(
+      (tr) => tr.cells[1].textContent?.trim() === flightNumber,
+    )!;
+  }
+
+  function cells(flightNumber: string): string[] {
+    return [...row(flightNumber).cells].map((td) => td.textContent!.replace(/\s+/g, ' ').trim());
+  }
+
+  function flightNumbers(): string[] {
+    return [...element.querySelectorAll<HTMLTableRowElement>('tbody tr')].map(
+      (tr) => tr.cells[1].textContent?.trim() ?? '',
+    );
+  }
+
+  function sortSelect(): HTMLSelectElement | null {
+    return element.querySelector<HTMLSelectElement>('#sort-order');
+  }
+
+  async function chooseOrder(value: string): Promise<void> {
+    const select = sortSelect()!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+  }
+
+  /** The aria-sort of each column header that has one. */
+  function headerSorts(): Record<string, string> {
+    return Object.fromEntries(
+      [...element.querySelectorAll('th[aria-sort]')].map((th) => [
+        th.textContent!.trim(),
+        th.getAttribute('aria-sort')!,
+      ]),
+    );
   }
 
   function text(selector: string): string {
@@ -79,7 +111,7 @@ describe('FlightResults', () => {
       'Cabin',
       'Price',
     ]);
-    expect(cells(0).slice(0, 6)).toEqual([
+    expect(cells('GA6933').slice(0, 6)).toEqual([
       'GlobalAir',
       'GA6933',
       '21:30',
@@ -92,7 +124,7 @@ describe('FlightResults', () => {
   it('shows the total as the headline price and the per-passenger price as secondary', async () => {
     await render(RESPONSE);
 
-    const price = element.querySelectorAll('tbody tr')[0].querySelector('.price')!;
+    const price = row('GA6933').querySelector('.price')!;
     expect(price.querySelector('.total')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'USD 4,579.89 total',
     );
@@ -104,15 +136,56 @@ describe('FlightResults', () => {
   it('keeps each time in its own airport, with no next-day mark on a same-day arrival', async () => {
     await render(RESPONSE);
 
-    expect(cells(1).slice(2, 4)).toEqual(['06:00', '23:15']);
+    expect(cells('BW4120').slice(2, 4)).toEqual(['06:00', '23:15']);
   });
 
-  it('keeps the offers in the order the API sent them', async () => {
+  it('lists the cheapest first by default, whatever order the API sent', async () => {
     await render(RESPONSE);
 
-    expect(
-      [...element.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.textContent),
-    ).toEqual(['GlobalAir', 'BudgetWings']);
+    expect(flightNumbers()).toEqual(['BW4120', 'GA6933']);
+    expect(sortSelect()!.value).toBe('price-ascending');
+    expect(headerSorts()).toEqual({ Price: 'ascending' });
+  });
+
+  it('offers the four orders', async () => {
+    await render(RESPONSE);
+
+    expect([...sortSelect()!.options].map((option) => option.textContent?.trim())).toEqual([
+      'Price, lowest first',
+      'Price, highest first',
+      'Duration, shortest first',
+      'Departure, earliest first',
+    ]);
+    expect(element.querySelector('label[for=sort-order]')?.textContent?.trim()).toBe('Sort by');
+  });
+
+  it('reorders the rows when another order is chosen, and tells the page', async () => {
+    await render(RESPONSE);
+
+    await chooseOrder('price-descending');
+    expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
+    expect(headerSorts()).toEqual({ Price: 'descending' });
+    expect(fixture.componentInstance.sortOrder()).toBe('price-descending');
+
+    await chooseOrder('departure');
+    expect(flightNumbers()).toEqual(['BW4120', 'GA6933']);
+    expect(headerSorts()).toEqual({ Departs: 'ascending' });
+
+    await chooseOrder('duration');
+    expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
+    expect(headerSorts()).toEqual({ Duration: 'ascending' });
+  });
+
+  it('shows the offers in the order it is given', async () => {
+    fixture = TestBed.createComponent(FlightResults);
+    fixture.componentRef.setInput('search', SEARCH);
+    fixture.componentRef.setInput('response', RESPONSE);
+    fixture.componentRef.setInput('sortOrder', 'price-descending');
+    element = fixture.nativeElement;
+    await fixture.whenStable();
+
+    expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
+    expect(sortSelect()!.value).toBe('price-descending');
   });
 
   it('summarises the search in the caption, with the date as searched', async () => {
@@ -127,6 +200,7 @@ describe('FlightResults', () => {
     await render({ ...RESPONSE, offers: [] });
 
     expect(element.querySelector('table')).toBeNull();
+    expect(sortSelect()).toBeNull();
     expect(text('.empty')).toBe('No flights found from EZE to MAD on Tue 15 Dec 2026.');
   });
 

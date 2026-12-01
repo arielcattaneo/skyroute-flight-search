@@ -64,6 +64,28 @@ const RESPONSE: FlightSearchResponse = {
   ],
 };
 
+// A cheaper, earlier flight next to the one above, so the order shows.
+const TWO_OFFERS: FlightSearchResponse = {
+  offers: [
+    RESPONSE.offers[0],
+    {
+      provider: 'BudgetWings',
+      flightNumber: 'BW4120',
+      origin: 'EZE',
+      destination: 'MAD',
+      departureTime: '2026-12-15T06:00:00-03:00',
+      arrivalTime: '2026-12-15T23:15:00+01:00',
+      durationMinutes: 795,
+      cabinClass: 'Economy',
+      price: { perPassenger: 434.07, passengers: 3, total: 1302.21, currency: 'USD' },
+    },
+  ],
+  providers: [
+    { provider: 'GlobalAir', status: 'Succeeded', offerCount: 1 },
+    { provider: 'BudgetWings', status: 'Succeeded', offerCount: 1 },
+  ],
+};
+
 describe('SearchPage', () => {
   let harness: RouterTestingHarness;
   let httpTesting: HttpTestingController;
@@ -105,6 +127,19 @@ describe('SearchPage', () => {
 
   function text(selector: string): string {
     return page().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  }
+
+  function flightNumbers(): string[] {
+    return [...page().querySelectorAll<HTMLTableRowElement>('tbody tr')].map(
+      (tr) => tr.cells[1].textContent?.trim() ?? '',
+    );
+  }
+
+  async function chooseOrder(value: string): Promise<void> {
+    const select = page().querySelector<HTMLSelectElement>('#sort-order')!;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
   }
 
   async function submitForm(): Promise<void> {
@@ -188,6 +223,39 @@ describe('SearchPage', () => {
     expect(retry.length).toBe(1);
     await answer(retry[0], RESPONSE);
     expect(page().querySelectorAll('tbody tr').length).toBe(1);
+  });
+
+  it('re-sorts the results without sending a request or changing the URL', async () => {
+    await open(SEARCH_URL);
+    await answer(searchRequests()[0], TWO_OFFERS);
+    expect(flightNumbers()).toEqual(['BW4120', 'GA6933']);
+
+    await chooseOrder('price-descending');
+    await chooseOrder('duration');
+    await chooseOrder('departure');
+    await chooseOrder('price-descending');
+
+    expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
+    httpTesting.expectNone((request) => request.url === '/api/flights/search');
+    expect(TestBed.inject(Router).url).toBe(SEARCH_URL);
+  });
+
+  it('keeps the chosen order for the next search', async () => {
+    await open(SEARCH_URL);
+    await answer(searchRequests()[0], TWO_OFFERS);
+    await chooseOrder('price-descending');
+
+    const date = page().querySelector<HTMLInputElement>('#departureDate')!;
+    date.value = '2026-12-16';
+    date.dispatchEvent(new Event('input'));
+    await submitForm();
+    const next = searchRequests();
+    expect(next.length).toBe(1);
+    expect(next[0].request.params.get('departureDate')).toBe('2026-12-16');
+    await answer(next[0], TWO_OFFERS);
+
+    expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
+    expect(page().querySelector<HTMLSelectElement>('#sort-order')!.value).toBe('price-descending');
   });
 
   it('says clearly when there are no flights', async () => {

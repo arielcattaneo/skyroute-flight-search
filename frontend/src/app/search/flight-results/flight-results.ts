@@ -1,16 +1,24 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 
 import { FlightSearchRequest, FlightSearchResponse } from '../../api/flight-search.model';
 import { MoneyPipe } from '../../shared/money-pipe';
 import { CabinLabelPipe, DayOffsetPipe, FlightDurationPipe, LocalTimePipe } from '../flight-format';
+import {
+  DEFAULT_SORT_ORDER,
+  SORT_ORDERS,
+  SortOrder,
+  columnSorts,
+  sortOffers,
+} from '../flight-sort';
 
 const AND_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 
 /**
- * The offers of one search, in the order the API sent them. The total is the
+ * The offers of one search, in the order the traveller chose. The total is the
  * headline price and the per-passenger price is secondary; both come from the
- * server, and this component only formats them.
+ * server, and this component only formats them. Changing the order rearranges
+ * the offers already here and sends no request.
  */
 @Component({
   selector: 'app-flight-results',
@@ -26,7 +34,15 @@ export class FlightResults {
   /** What the API answered. */
   readonly response = input.required<FlightSearchResponse>();
 
-  protected readonly offers = computed(() => this.response().offers);
+  /** How the offers are ordered. Two-way, so the page can keep it for the next search. */
+  readonly sortOrder = model<SortOrder>(DEFAULT_SORT_ORDER);
+
+  protected readonly sortOrders = SORT_ORDERS;
+
+  protected readonly offers = computed(() => sortOffers(this.response().offers, this.sortOrder()));
+
+  /** The `aria-sort` of each sortable column header. */
+  protected readonly columnSorts = computed(() => columnSorts(this.sortOrder()));
 
   /**
    * The airlines that failed or did not answer in time, named as the API
@@ -38,4 +54,8 @@ export class FlightResults {
       .map((provider) => provider.provider);
     return names.length > 0 ? AND_LIST.format(names) : null;
   });
+
+  protected changeSortOrder(event: Event): void {
+    this.sortOrder.set((event.target as HTMLSelectElement).value as SortOrder);
+  }
 }

@@ -15,6 +15,28 @@
   text-align: center;
 }
 
+/* The sort control sits above the table, on the right, where the prices are. */
+.sort {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.sort label {
+  font-weight: 600;
+}
+
+.sort select {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+}
+
 /* Narrow screens scroll the table sideways instead of squeezing seven columns. */
 .table-scroll {
   overflow-x: auto;

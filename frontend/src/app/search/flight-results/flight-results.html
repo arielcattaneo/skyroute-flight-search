@@ -11,6 +11,16 @@
     No flights found from {{ request.origin }} to {{ request.destination }} on {{ date }}.
   </p>
 } @else {
+  <div class="sort">
+    <label for="sort-order">Sort by</label>
+    <select id="sort-order" (change)="changeSortOrder($event)">
+      @for (option of sortOrders; track option.value) {
+        <option [value]="option.value" [selected]="option.value === sortOrder()">
+          {{ option.label }}
+        </option>
+      }
+    </select>
+  </div>
   <div class="table-scroll">
     <table>
       <caption>
@@ -49,11 +59,11 @@
         <tr>
           <th scope="col">Airline</th>
           <th scope="col">Flight</th>
-          <th scope="col">Departs</th>
+          <th scope="col" [attr.aria-sort]="columnSorts().departure">Departs</th>
           <th scope="col">Arrives</th>
-          <th scope="col">Duration</th>
+          <th scope="col" [attr.aria-sort]="columnSorts().duration">Duration</th>
           <th scope="col">Cabin</th>
-          <th scope="col" class="price">Price</th>
+          <th scope="col" class="price" [attr.aria-sort]="columnSorts().price">Price</th>
         </tr>
       </thead>
       <tbody>
