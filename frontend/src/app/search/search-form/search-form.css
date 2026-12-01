@@ -1,8 +1,14 @@
+/*
+ * The fields share one row when the screen allows it and wrap when it does
+ * not. Each one starts from the width its content needs (an airport such as
+ * "Buenos Aires (EZE)" needs the most) and grows into the spare space in
+ * proportion.
+ */
 form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
-  align-items: start;
+  align-items: flex-start;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -13,6 +19,22 @@ form {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+}
+
+.airport {
+  flex: 2 1 14rem;
+}
+
+.date {
+  flex: 1.5 1 10rem;
+}
+
+.passengers {
+  flex: 1 1 6rem;
+}
+
+.cabin {
+  flex: 1.5 1 9rem;
 }
 
 label {
@@ -39,8 +61,10 @@ input {
   font-size: 0.875rem;
 }
 
+/* Lined up with the controls, below the height of a label and its gap. */
 button {
-  align-self: end;
+  flex: 0 0 auto;
+  margin-top: 1.65rem;
   font: inherit;
   font-weight: 600;
   padding: 0.55rem 1rem;

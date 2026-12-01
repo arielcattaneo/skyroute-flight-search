@@ -1,6 +1,6 @@
 <form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Search flights">
   @let originError = error('origin');
-  <div class="field">
+  <div class="field airport">
     <label for="origin">From</label>
     <select
       id="origin"
@@ -23,7 +23,7 @@
   </div>
 
   @let destinationError = error('destination');
-  <div class="field">
+  <div class="field airport">
     <label for="destination">To</label>
     <select
       id="destination"
@@ -46,7 +46,7 @@
   </div>
 
   @let dateError = error('departureDate');
-  <div class="field">
+  <div class="field date">
     <label for="departureDate">Departure date</label>
     <input
       id="departureDate"
@@ -63,7 +63,7 @@
   </div>
 
   @let passengersError = error('passengers');
-  <div class="field">
+  <div class="field passengers">
     <label for="passengers">Passengers</label>
     <select
       id="passengers"
@@ -81,7 +81,7 @@
   </div>
 
   @let cabinError = error('cabinClass');
-  <div class="field">
+  <div class="field cabin">
     <label for="cabinClass">Cabin</label>
     <select
       id="cabinClass"
