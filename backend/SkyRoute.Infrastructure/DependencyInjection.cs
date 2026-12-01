@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using SkyRoute.Application.Airports;
+using SkyRoute.Application.Bookings;
 using SkyRoute.Application.Providers;
 using SkyRoute.Infrastructure.Airports;
+using SkyRoute.Infrastructure.Bookings;
 using SkyRoute.Infrastructure.Providers;
 
 namespace SkyRoute.Infrastructure;
@@ -13,10 +15,11 @@ namespace SkyRoute.Infrastructure;
 /// </summary>
 public static class DependencyInjection
 {
-    /// <summary>Adds the airport catalogue and every airline provider.</summary>
+    /// <summary>Adds the airport catalogue, the booking store and every airline provider.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton<IAirportCatalog, InMemoryAirportCatalog>();
+        services.AddSingleton<IBookingRepository, InMemoryBookingRepository>();
 
         // Airline providers, one line each. The search service receives every
         // registered IFlightProvider and knows none of them by name.
