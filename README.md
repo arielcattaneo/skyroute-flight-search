@@ -45,6 +45,17 @@ The API listens on <http://localhost:5080>. To check it on its own, open
 <http://localhost:5080/api/status>: it returns a small JSON document. The
 OpenAPI description is at <http://localhost:5080/openapi/v1.json>.
 
+Two more endpoints to try in the browser:
+
+- <http://localhost:5080/api/airports> lists the airports.
+- <http://localhost:5080/api/flights/search?origin=EZE&destination=MAD&departureDate=2027-03-15&passengers=3&cabinClass=Economy>
+  searches both airlines. The date must be between today and 365 days ahead,
+  so change it if that one has passed.
+
+`backend/SkyRoute.Api/SkyRoute.Api.http` has the same requests, and a couple
+more, ready to send from Visual Studio, Rider, or VS Code with the REST Client
+extension.
+
 ### Run the frontend
 
 In a second terminal, from the repository root:
@@ -118,3 +129,25 @@ Anything left out goes here, with what would have been done instead.
   production hosting setup: a deployment would serve the built frontend and the
   API from one origin, through a reverse proxy or by having the API serve the
   static files.
+- **The airlines are simulations.** GlobalAir and BudgetWings generate their
+  flights in memory from invented formulas: timetables, fares, cabin multipliers
+  and speeds (see section 10 of the architecture document). The results are
+  deterministic, so the same search always returns the same flights. A real
+  airline would be a provider class calling that airline's API.
+- **Direct flights only.** There are no connections, and every airline flies
+  every route in every cabin, which a real low-cost airline would not.
+- **One currency, no taxes or fees.** Every price is in US dollars. If taxes or
+  fees were added, they would come after the BudgetWings discount, and its
+  USD 29.99 floor would apply to the final price.
+- **Simple resilience.** Every provider gets the same timeout (3 seconds,
+  `FlightSearch:ProviderTimeout`), and there are no retries and no circuit
+  breaker, because the simulated providers never fail. A real provider would
+  carry its own retry policy inside its class, without changing the search
+  service.
+- **Time zones come from the operating system.** Airports use IANA time zones,
+  resolved from the system's time zone data (ICU on Windows, tzdata on Linux and
+  macOS). An outdated system could disagree with the current rules; the time
+  zone tests would show it.
+- **Eight airports.** The catalogue is a fixed dataset in code. A real system
+  would load it from a data source: another adapter behind the same
+  `IAirportCatalog` port, with nothing else changed.

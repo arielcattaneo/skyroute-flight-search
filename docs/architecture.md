@@ -9,17 +9,93 @@ Each section should make sense on its own, without reading the code first.
 
 ## 1. Provider abstraction: how a new airline is onboarded
 
-**Decision.** _TODO_
+**Decision.** Every airline is an adapter behind one port, `IFlightProvider`
+(`SkyRoute.Application/Providers/`): a display `Name` and
+`SearchAsync(criteria, cancellationToken)`, which returns that airline's offers
+already priced. Each airline is an internal class in
+`SkyRoute.Infrastructure/Providers/`, with its fare model and pricing rule
+inside. `AddInfrastructure()` registers each one with one line, and
+`FlightSearchService` receives every registered `IFlightProvider` without
+knowing any of them by name.
 
-**Alternatives considered.** _TODO_
+Onboarding an airline is therefore:
 
-**Cost.** _TODO_
+1. One class in `SkyRoute.Infrastructure/Providers/` that implements
+   `IFlightProvider`, with its pricing rule inside.
+2. One line in `AddInfrastructure()` (`SkyRoute.Infrastructure/DependencyInjection.cs`):
+   `services.AddSingleton<IFlightProvider, NewAirlineProvider>();`
+3. Its tests: a class deriving from `FlightProviderContractTests`, which runs the
+   shared contract against it (flights for every route and cabin, local times,
+   determinism, cancellation), plus exact-number tests for its pricing rule.
+
+Nothing else changes: not the search service, the controller, the contracts or
+the frontend. No code outside a provider's own class compares a provider's name
+or type.
+
+**Providers are treated as remote calls.** Both airlines are in-memory
+simulations, but the seam is shaped for real ones. The search is async and
+cancellable, and `FlightSearchService`:
+
+- asks every provider in parallel (`Task.WhenAll`);
+- gives each one its own deadline, `FlightSearch:ProviderTimeout` in
+  `appsettings.json` (3 seconds). `Task.WaitAsync` enforces it even for a
+  provider that ignores its cancellation token; the token is then cancelled, so
+  a cooperative provider stops working;
+- isolates failures: an exception or a timeout is logged and recorded for that
+  provider, and the other providers' offers are still returned;
+- reports `Succeeded`, `Failed` or `TimedOut` for each provider, with the number
+  of offers it contributed;
+- normalises the results: departures that have already left (a search for
+  today) are dropped, using an injected `TimeProvider`;
+- does not sort and does not touch prices.
+
+If the caller cancels, for example because the HTTP request was aborted, the
+cancellation propagates and is not counted against any provider.
+
+**The simulated airlines share building blocks, not a base class.**
+`SimulatedTimetable` generates an airline's daily flights for any route
+(departure times, durations, flight numbers) from figures the airline passes
+in, and knows no airline. Each provider still builds and prices its own offers.
+A real HTTP-backed provider would implement the interface without using it.
+
+**Alternatives considered.**
+
+- *An abstract base provider with a template method.* Less repetition between
+  the two simulations, but it would tie every provider to the simulation, and a
+  real airline would not fit it.
+- *A shared pricing service that knows each airline's rule.* That is the
+  coupling the seam exists to avoid: every new airline would edit it.
+- *Discovering providers by assembly scanning.* No registration line at all,
+  but the list of airlines becomes implicit. One explicit line is easier to read
+  and to review.
+- *Sequential calls, or no timeout.* Simpler, but one slow airline would make
+  every search slow.
+
+**Cost.**
+
+- The two simulated providers repeat a few lines of offer-building code, so
+  that each one reads on its own.
+- A provider that ignores its token keeps running after it times out; its
+  answer is discarded.
+- The timeout is the same for every provider. A per-provider value would be an
+  addition to `FlightSearchOptions`.
 
 ---
 
 ## 2. Where pricing lives, and how money is rounded
 
-**Decision.** _TODO_
+**Decision.** Each provider owns its pricing rule, as a pure static method in
+its own class: `GlobalAirProvider.PricePerPassenger(baseFare)` and
+`BudgetWingsProvider.PricePerPassenger(baseFare)`. Nothing else in the system
+computes a price. The providers are infrastructure adapters, so the rules live
+in that layer; section 9 explains why.
+
+Money is `decimal` everywhere. Rounding happens in one place,
+`MoneyRounding.ToCents` (`SkyRoute.Domain/Pricing/`): two decimals, with half a
+cent rounded **away from zero** (0.125 becomes 0.13). That is the commercial
+convention. .NET's default, banker's rounding, would turn 0.125 into 0.12, which
+is a surprise on a price. Every rounding of a currency amount goes through that
+method, including the simulated base fares.
 
 The pricing rules:
 
@@ -28,21 +104,197 @@ The pricing rules:
 | GlobalAir | base fare plus 15% fuel surcharge, final price rounded to 2 decimals |
 | BudgetWings | base fare minus 10% promotional discount, applied to the base fare only, with a floor of USD 29.99 |
 
-Ambiguities in those rules and how they were resolved: _TODO_
+Where the rules leave room for interpretation, this is how they are read:
+
+- **The USD 29.99 floor is per passenger.** It is a property of the fare, so it
+  applies when the per-passenger price is computed, before the passenger count
+  is involved. A floor on the booking total would let a group of four pay
+  USD 7.50 each.
+- **BudgetWings rounds too**, to 2 decimals with the same midpoint rule. A 10%
+  discount on a fare with cents gives three decimals (99.99 × 0.9 = 89.991),
+  which cannot be charged. The order is discount, then round, then floor.
+  Rounding before or after the floor gives the same result, because 29.99
+  already has two decimals; the order is fixed and tested anyway.
+- **"Applied to the base fare only"** holds by construction: the base fare is
+  the only money that goes into the rule. The simulated fares have no taxes or
+  fees. If they were added, they would come after the discount, and the floor
+  would apply to the final price.
+- **Cabin class changes the price**, through each airline's base fare. The
+  multipliers are invented (section 10).
+
+Exact cases, each pinned by a test:
+
+| Provider | Base fare | Before rounding | Price |
+|---|---|---|---|
+| GlobalAir | 100.00 | 115.00 | 115.00 |
+| GlobalAir | 139.99 | 160.9885 | 160.99 |
+| GlobalAir | 10.30 | 11.845, a midpoint | 11.85 (banker's rounding: 11.84) |
+| BudgetWings | 99.99 | 89.991 | 89.99 |
+| BudgetWings | 50.05 | 45.045, a midpoint | 45.05 (banker's rounding: 45.04) |
+| BudgetWings | 33.33 | 29.997, rounds to 30.00 | 30.00 |
+| BudgetWings | 33.31 | 29.979, rounds to 29.98, below the floor | 29.99 |
+| BudgetWings | 30.00 | 27.00, below the floor | 29.99 |
+
+**Alternatives considered.**
+
+- *A pricing service with a strategy per airline.* It moves the rule away from
+  the airline that owns it, and adding an airline would touch two places.
+- *Rounding when displaying.* The API would send amounts nobody can pay, and
+  every client would have to round them the same way.
+- *`double`.* Binary floating point cannot represent 0.10 exactly, so money in
+  `double` drifts.
+- *Banker's rounding.* Neutral across many amounts, but it surprises anyone
+  checking a single price.
+
+**Cost.** The midpoint rule is a convention. A market that required another one
+would change one constant, `MoneyRounding.Midpoint`.
 
 ---
 
 ## 3. Per-passenger price versus total price
 
-**Decision.** _TODO_
+**Decision.** `OfferPrice` (`SkyRoute.Domain/Pricing/`) holds the two values in
+two properties, `PerPassenger` and `Total`, next to `Passengers`. `Total` is
+derived: `PerPassenger × Passengers`.
+
+The constructor rejects a per-passenger price that is not already in whole
+cents. That makes "round the per-passenger price, then multiply" hold by
+construction:
+
+- Multiplying the displayed per-passenger price by the passenger count always
+  gives the displayed total. Rounding the total on its own would break that:
+  three passengers at 160.005 would show 160.01 each and 480.02 in total.
+- The total needs no rounding of its own: a whole-cent amount times an integer
+  stays in whole cents in `decimal`.
+- A provider that forgets to round fails loudly in its tests, instead of showing
+  two prices that disagree.
+
+The API sends both values in separate, differently named fields
+(`price.perPassenger` and `price.total`), always together. Clients display them
+and never compute money. The UI will show the total as the headline and the
+per-passenger price as secondary information.
+
+**Alternatives considered.**
+
+- *Send only the per-passenger price and let the client multiply.* The client
+  would do money arithmetic in a JavaScript `number`, and a second client could
+  do it differently.
+- *Round the total independently.* More precise on paper, inconsistent on
+  screen.
+
+**Cost.** None so far. If a fee were charged per booking rather than per
+passenger, the total would stop being a plain multiple, and `OfferPrice` would
+need a breakdown.
 
 ---
 
 ## 4. API contract
 
-**Decision.** _TODO_
+**Decision.** Controllers, with named and documented request and response types
+in `SkyRoute.Api/Contracts/`. The XML comments on the contracts appear in the
+OpenAPI document (`/openapi/v1.json`, in development).
 
-Endpoints: _TODO_
+Endpoints:
+
+| Method and path | Purpose | Returns |
+|---|---|---|
+| `GET /api/status` | Liveness check | `StatusResponse` |
+| `GET /api/airports` | Airports for the origin and destination lists | `AirportResponse[]` |
+| `GET /api/flights/search` | Search every provider | `FlightSearchResponse` |
+
+The search is a `GET`, because it is safe and idempotent. Its query parameters
+bind to `FlightSearchRequest`:
+
+- `origin` and `destination`: IATA codes, case ignored;
+- `departureDate`: `yyyy-MM-dd`;
+- `passengers`: 1 to 9;
+- `cabinClass`: `Economy`, `Business` or `FirstClass`.
+
+An abridged response:
+
+```json
+{
+  "offers": [
+    {
+      "provider": "GlobalAir",
+      "flightNumber": "GA6933",
+      "origin": "EZE",
+      "destination": "MAD",
+      "departureTime": "2026-12-15T21:30:00-03:00",
+      "arrivalTime": "2026-12-16T13:50:00+01:00",
+      "durationMinutes": 740,
+      "cabinClass": "Economy",
+      "price": { "perPassenger": 1526.63, "passengers": 3, "total": 4579.89, "currency": "USD" }
+    }
+  ],
+  "providers": [
+    { "provider": "GlobalAir", "status": "Succeeded", "offerCount": 4 },
+    { "provider": "BudgetWings", "status": "Succeeded", "offerCount": 3 }
+  ]
+}
+```
+
+- **Times** are ISO 8601 with the airport's UTC offset: the departure in the
+  origin's local time, the arrival in the destination's. `durationMinutes` is
+  computed from the two instants, never from the local clock times.
+- **Money** travels as JSON numbers in whole cents: `perPassenger` and `total`
+  side by side, `currency` always `"USD"`.
+- **Enums** travel by name.
+- **A valid search always answers 200**, even if providers failed or timed out.
+  `providers` tells "no flights on this route" apart from "an airline did not
+  answer". Partial results are normal for an aggregator, and failing the whole
+  search because one airline is down would hide the flights that are available.
+- **Offers come in no particular order.** Sorting is the client's job
+  (section 6).
+- **Offers have no identifier yet.** What identifies an offer is decided with
+  the booking flow; adding a field will not break the contract.
+
+Validation happens in two stages, and both answer `400` with
+`application/problem+json` (`ValidationProblemDetails`), with the errors keyed
+by query parameter name:
+
+1. **Shape**, by model binding and the data annotations on
+   `FlightSearchRequest`: every parameter present, well formed and in range. The
+   value types are nullable and marked `[Required]`, so a missing value is
+   reported as missing and a malformed one as malformed, each with a single
+   message.
+2. **Meaning**, by `FlightSearchRequestValidator`, which has the airport
+   catalogue and the clock. Both airports must exist and be different. The
+   departure date must not be before today **at the origin airport** (not the
+   server's date, not the traveller's), and must be at most 365 days ahead.
+
+The second stage runs only once the first passes. The passenger limits and the
+365-day window are constants in `FlightSearchCriteria`, which the validation
+uses and which also guards its own invariants. The 365-day window is an
+interpretation: airlines publish schedules about a year ahead, and an
+open-ended date would accept searches no airline could answer.
+
+Three details keep the OpenAPI document accurate:
+
+- Enums are documented by name because the string converter is registered in
+  the general HTTP JSON options as well as in MVC's: the document generator
+  reads the former.
+- The query parameters carry `[Description]` attributes, because the XML
+  comment generator matches parameters by C# property name, and the query names
+  are camelCase.
+- `RequiredParametersTransformer` marks `[Required]` query parameters as
+  required. ApiExplorer only recognises `[BindRequired]`, which would report a
+  value like `passengers=two` twice, as invalid and as missing.
+
+**Alternatives considered.**
+
+- *`POST` with a JSON body.* Common for complex searches, but it gives up
+  caching and shareable URLs for no gain here.
+- *An error status when every provider fails.* Defensible (502), but the client
+  would have to handle the same information in two shapes.
+- *`[BindRequired]` on non-nullable properties.* It marks the parameters as
+  required in OpenAPI for free, but at the cost of the double message above.
+
+**Cost.**
+
+- The query parameter descriptions are written twice: as XML comments for the
+  code and as `[Description]` for the document.
+- One small OpenAPI transformer exists only to correct the document.
 
 ---
 
@@ -60,7 +312,38 @@ Endpoints: _TODO_
 
 ## 7. What is tested, and what is not
 
-**Decision.** _TODO_
+**Decision.** xUnit tests in `backend/SkyRoute.Tests`, in folders that mirror
+the projects. The weight is on the domain, which is pure code: that is where the
+correctness risk is, and where tests are cheap.
+
+| Area | Test classes | What they pin |
+|---|---|---|
+| Money | `MoneyRoundingTests`, `OfferPriceTests` | Midpoint away from zero; total = per-passenger price × passengers; a per-passenger price with fractions of a cent is rejected |
+| Pricing rules | `GlobalAirProviderTests`, `BudgetWingsProviderTests` | The exact cases in section 2, including both midpoints and every side of the floor; one end-to-end example per airline, worked out by hand in the test |
+| Provider contract | `FlightProviderContractTests` | For every route, every cabin and two seasons: flights exist, depart on the requested local date, carry the right local offsets and arrive after they depart. The same search returns the same flights; cancellation is honoured |
+| Search | `FlightSearchServiceTests` | Results merged; a failing provider isolated; a provider that never answers and ignores cancellation times out; a cooperative one is told to stop; caller cancellation propagates; past departures dropped; providers asked in parallel |
+| Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
+| Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
+| API | `FlightSearchEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; each validation error, with one message under the right parameter; "today" judged at the origin airport; required flags, descriptions and enum names in the OpenAPI document |
+
+How the tests are written:
+
+- **Nothing depends on the real date.** Code that needs the current time takes a
+  `TimeProvider`. Tests pass a fixed one (`FixedTimeProvider`, a few lines, no
+  extra package), and the API tests replace it in the host. A test written
+  today still passes next year.
+- **Money is asserted as exact `decimal` values**, never with a tolerance.
+- **Timeouts are tested on real time** with a short deadline (200 ms) and
+  providers that never complete, so no test waits for something that will not
+  happen.
+- **The time zone tests double as an environment check**: they fail if the
+  operating system does not resolve the IANA zones.
+
+Not tested yet: the frontend, which arrives with the search screen, and
+browser tests, which would cover what only a browser can show.
+
+**Cost.** The parallelism test measures elapsed time, so a machine running at
+under a third of its normal speed could fail it.
 
 ---
 
@@ -97,28 +380,59 @@ time and would say nothing about the code.
 root:
 
 ```
-global.json              .NET SDK selection
-SkyRoute.slnx            the .NET solution
+global.json                  .NET SDK selection
+SkyRoute.slnx                the .NET solution
 backend/
-  Directory.Build.props  settings shared by every .NET project
-  SkyRoute.Api/          HTTP layer: controllers, request/response contracts, composition root
-  SkyRoute.Domain/       domain rules; a plain class library with no ASP.NET reference
-  SkyRoute.Tests/        xUnit: domain unit tests and API integration tests
-frontend/                Angular application
+  Directory.Build.props      settings shared by every .NET project
+  SkyRoute.Domain/           our concepts and their rules; references nothing
+  SkyRoute.Application/      use cases and the ports they need
+  SkyRoute.Infrastructure/   adapters behind the ports: airline providers, airport catalogue
+  SkyRoute.Api/              HTTP: controllers, contracts, validation, composition root
+  SkyRoute.Tests/            xUnit: a folder per project, plus architecture tests
+frontend/                    Angular application
 ```
 
-- **The domain is its own project.** Pricing, route classification and the
-  document-type rule are plain C#. In a library with no ASP.NET reference, the
-  compiler stops them from depending on HTTP, and their unit tests run without
-  a web host. Airline providers will live in `SkyRoute.Domain/Providers/` and be
-  registered in `Program.cs`, so onboarding an airline means one new file and
-  one registration line.
-- **Two projects, not four.** There are no Application or Infrastructure
-  layers, because there is nothing for them to isolate yet: no database and no
-  external calls, since the providers are in-memory mocks. A layer is added when
-  something real goes in it.
-- **One test project**, with folders that mirror the projects (`Api/`,
-  `Domain/`).
+**The backend follows the dependency rule** of Clean Architecture: source code
+dependencies point inwards, towards the domain.
+
+| Project | Holds | Depends on |
+|---|---|---|
+| Domain | `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding` | The base class library only: no project, no package |
+| Application | `FlightSearchService` and the ports it needs, `IFlightProvider` and `IAirportCatalog` | Domain, and the `Microsoft.Extensions` abstractions for logging, options and DI registration |
+| Infrastructure | GlobalAir and BudgetWings with their simulated data, the in-memory airport catalogue | Application and Domain. Everything in it is internal except `AddInfrastructure()`, so the API can compose it but cannot call an adapter directly |
+| Api | Controllers, contracts, request validation, OpenAPI, configuration, `Program.cs` | All of the above |
+
+`DependencyRuleTests` enforces the rule from the compiled assemblies: the domain
+references only the base class library; the application only the domain and
+those abstractions; the infrastructure never the API or ASP.NET Core; the
+infrastructure exports nothing but its registration class; and every
+`IFlightProvider` lives in the infrastructure. A reference from the application
+to the infrastructure cannot even compile, because it would be a cycle.
+
+**Why the layers came when they did.** The backend started with two projects,
+Api and Domain, and one rule: a layer is added when something real goes in it.
+The airline providers and the airport catalogue were the first real things.
+Each stands for a system outside this one (an airline's API, an airport data
+source), and the providers were already written as remote calls: async,
+cancellable, with deadlines. They are adapters, so they went to Infrastructure
+behind ports in Application, and the domain kept only the concepts this system
+owns.
+
+**Where an airline's pricing rule lives.** In its adapter. A price is the
+airline's business, and a real integration would receive it in the airline's
+response. The domain owns how money behaves once there is a price (whole cents,
+the midpoint rule, per-passenger versus total), and adapters must build prices
+with those types (sections 2 and 3).
+
+**What is deliberately left out:** a mediator, CQRS, AutoMapper, generic
+repositories, result types, FluentValidation. One use case per endpoint and a
+handful of explicit mappings do not need them, and each would be one more thing
+to explain than there is code to organise.
+
+Other choices:
+
+- **One test project**, with folders that mirror the projects (`Domain/`,
+  `Application/`, `Infrastructure/`, `Api/`) and an `Architecture/` folder.
 - **Controllers rather than minimal APIs**, so every endpoint is a named class
   and its contract types sit in `Contracts/`.
 - **The solution file is at the root**, so `dotnet build` and `dotnet test` work
@@ -146,12 +460,16 @@ Local development:
 
 **Alternatives considered.**
 
-- *A single backend project with folders.* Smaller, but the boundary between
-  domain and HTTP would only be a convention.
-- *More layers, or separate services.* That would mean boundaries with nothing
-  to put in them. Separate services would also make onboarding an airline
-  harder, not easier: a new service, contract and route instead of a class and
-  a line.
+- *A single backend project with folders.* Smaller, but every boundary would
+  only be a convention.
+- *Keeping two projects.* Enough while nothing stood for an outside system. With
+  the adapters in the domain project, nothing would stop domain code from
+  calling an airline directly.
+- *A full Clean Architecture template.* The same layers, plus a mediator,
+  mapping and validation libraries and more projects: more structure than there
+  is code to put in it.
+- *Separate services.* They would make onboarding an airline harder, not
+  easier: a new service, contract and route instead of a class and a line.
 - *CORS instead of a proxy.* It works, but the API would carry an origin
   allow-list that exists only for development.
 - *HTTPS in development.* Everyone who runs the project would first have to
@@ -164,4 +482,89 @@ Local development:
 - The proxy only exists in the dev server. A deployment would need its own way
   to serve the frontend and the API from one origin. That is out of scope and
   listed under Known limitations in the README.
-- One more project to read than a single-project layout.
+- Four backend projects to read instead of one. Each has a one-line reason, and
+  the architecture tests keep those reasons true.
+
+---
+
+## 10. Airports, routes, time zones and simulated data
+
+**Decision.**
+
+*Airports.* `InMemoryAirportCatalog`, the infrastructure adapter behind the
+`IAirportCatalog` port, holds eight airports in five countries: Buenos
+Aires (EZE), Córdoba (COR), Mendoza (MDZ) and Ushuaia (USH) in Argentina, São
+Paulo (GRU), Santiago (SCL), Madrid (MAD) and New York (JFK). Each one carries
+its IATA code, country, coordinates and IANA time zone. Together they give
+domestic routes, short international ones (Mendoza to Santiago, 196 km) and
+long-haul ones (Buenos Aires to Madrid, 10,085 km). The catalogue belongs to the
+server: an airport's country, and so whether a route is domestic, never comes
+from the client.
+
+*Routes.* `Route` decides whether a route is domestic or international, and it
+is the only place that does: same country, domestic; different countries,
+international. It also computes the great-circle distance (haversine formula),
+rounded to whole kilometres so that everything derived from it is exactly
+reproducible.
+
+*Time zones.* Airports carry an IANA zone such as `America/Santiago`, not a
+fixed UTC offset, because offsets change with daylight saving time: Santiago is
+UTC-3 in January and UTC-4 in July, Madrid +1 and +2, New York -5 and -4.
+
+- A flight is two instants. The departure is the local time at the origin,
+  turned into an instant with the origin's zone. The arrival is the departure
+  plus the duration, expressed in the destination's zone.
+- The duration comes from the instants.
+- A local time skipped when the clocks move forward lands after the jump. One
+  shown twice when they move back resolves to the first occurrence.
+- The simulated timetables only use times between 06:00 and 22:00, away from
+  those changes, but the rule is defined and tested anyway.
+
+*Simulated airlines.* Each provider generates its flights from the route,
+without randomness, so the same search always returns the same flights:
+
+- **Timetable:** fixed daily departures in the origin's local time. GlobalAir
+  flies four times a day, BudgetWings three.
+- **Duration:** the distance at the airline's cruise speed, plus a ground
+  allowance, rounded to five minutes like a published timetable.
+- **Base fare:** (fixed part + part per km) × cabin multiplier × a factor for
+  the time of day, in whole cents.
+- **Flight numbers:** a stable hash (FNV-1a) of airline and route.
+  `string.GetHashCode` would change the numbers with every process.
+
+All of those figures are invented, and each airline's live in its own class:
+
+| | GlobalAir | BudgetWings |
+|---|---|---|
+| Departures (local time) | 07:15, 11:40, 16:05, 21:30 | 06:00, 13:20, 19:45 |
+| Time-of-day factor | 1.10, 0.95, 1.00, 1.15 | 0.60, 0.85, 1.00 |
+| Economy base fare | 45.00 + 0.11 per km | 18.00 + 0.07 per km |
+| Business, First Class | × 3.2, × 5.5 | × 2.2, × 3.5 |
+| Cruise speed, ground allowance | 850 km/h, 30 min | 800 km/h, 35 min |
+
+The BudgetWings figures are low enough that its USD 29.99 floor shows up on
+short routes.
+
+**Why deterministic.** Tests can assert exact prices and times, and a
+demonstration shows the same results every time. Random data would rule out
+both unless it were seeded, and seeded randomness is harder to explain than a
+formula.
+
+**Alternatives considered.**
+
+- *A fixed table of routes and flights.* Realistic for the routes in it, but
+  every new airport would need rows for every pair, and some searches would
+  return nothing.
+- *A fixed UTC offset per airport.* Simpler, and wrong for half the year in
+  Santiago, Madrid and New York.
+- *Random flights on every request.* Looks lively, cannot be tested exactly,
+  and confuses a demonstration.
+
+**Cost.**
+
+- Every flight is direct: there are no connections.
+- Every airline flies every route in every cabin, which a real low-cost airline
+  would not.
+- Time zone rules come from the operating system's time zone data (ICU on
+  Windows, tzdata on Linux and macOS). An outdated system could disagree with
+  the published rules; the time zone tests would catch it.
