@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/SkyRoute.Api/SkyRoute.Api.csproj" />
+    <Project Path="backend/SkyRoute.Domain/SkyRoute.Domain.csproj" />
+    <Project Path="backend/SkyRoute.Tests/SkyRoute.Tests.csproj" />
+  </Folder>
+</Solution>

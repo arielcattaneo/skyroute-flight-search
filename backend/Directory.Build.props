@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Shared by every .NET project under backend/. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Nullable warnings fail the build so API models stay nullable-aware.
+         Other warnings stay warnings, so a future NuGet audit advisory cannot
+         break a fresh clone. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>
