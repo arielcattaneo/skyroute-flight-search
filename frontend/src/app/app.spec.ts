@@ -2,53 +2,35 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 
+import { routes } from './app.routes';
 import { App } from './app';
+import { SearchPage } from './search/search-page/search-page';
 
 describe('App', () => {
-  let httpTesting: HttpTestingController;
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
-    }).compileComponents();
-    httpTesting = TestBed.inject(HttpTestingController);
-  });
-
-  afterEach(() => httpTesting.verify());
-
-  function statusText(element: HTMLElement): string {
-    return element.querySelector('.backend-status')?.textContent ?? '';
-  }
-
-  it('says it is checking the backend before the API answers', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-
-    expect(statusText(fixture.nativeElement)).toContain('Checking the backend');
-    httpTesting.expectOne('/api/status');
-  });
-
-  it('shows the status returned by the API', async () => {
-    const fixture = TestBed.createComponent(App);
-
-    httpTesting.expectOne('/api/status').flush({
-      service: 'SkyRoute API',
-      environment: 'Development',
-      serverTime: '2026-12-01T12:00:00Z',
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],
     });
-    await fixture.whenStable();
-
-    expect(statusText(fixture.nativeElement)).toContain('Connected to SkyRoute API (Development)');
   });
 
-  it('says the backend is unreachable when the request fails', async () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify({ ignoreCancelled: true }));
+
+  it('shows the product name in a header and the page in the main landmark', async () => {
     const fixture = TestBed.createComponent(App);
-
-    httpTesting.expectOne('/api/status').error(new ProgressEvent('error'));
     await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
 
-    expect(statusText(fixture.nativeElement)).toContain('Backend unreachable');
+    expect(element.querySelector('header h1')?.textContent).toBe('SkyRoute');
+    expect(element.querySelector('main router-outlet')).not.toBeNull();
+  });
+
+  it('opens the search page at the root URL, and at any unknown one', async () => {
+    const harness = await RouterTestingHarness.create();
+
+    expect(await harness.navigateByUrl('/', SearchPage)).toBeInstanceOf(SearchPage);
+    expect(await harness.navigateByUrl('/nowhere', SearchPage)).toBeInstanceOf(SearchPage);
+    TestBed.inject(HttpTestingController).match('/api/airports');
   });
 });
