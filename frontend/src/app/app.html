@@ -1,0 +1,20 @@
+<header>
+  <h1>SkyRoute</h1>
+  <p>Flight search and booking</p>
+</header>
+
+<main>
+  @let state = backend();
+  <p class="backend-status" [class]="state.kind" aria-live="polite">
+    @if (state.kind === 'connected') {
+      Connected to {{ state.status.service }} ({{ state.status.environment }}).
+      Server time: {{ state.status.serverTime | date: 'medium' }}.
+    } @else if (state.kind === 'unreachable') {
+      Backend unreachable. Is the API running on http://localhost:5080?
+    } @else {
+      Checking the backend…
+    }
+  </p>
+
+  <router-outlet />
+</main>
