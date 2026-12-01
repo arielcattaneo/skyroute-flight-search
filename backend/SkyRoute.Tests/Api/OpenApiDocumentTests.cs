@@ -1,0 +1,58 @@
+using System.Text.Json;
+
+namespace SkyRoute.Tests.Api;
+
+/// <summary>The published contract says what the API actually does.</summary>
+public sealed class OpenApiDocumentTests(SkyRouteApiFactory factory) : IClassFixture<SkyRouteApiFactory>
+{
+    private async Task<JsonElement> Document()
+    {
+        using var client = factory.CreateClient();
+        await using var stream = await client.GetStreamAsync("/openapi/v1.json");
+        using var document = await JsonDocument.ParseAsync(stream);
+
+        return document.RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task Every_search_parameter_is_required_and_described()
+    {
+        var parameters = (await Document())
+            .GetProperty("paths").GetProperty("/api/flights/search").GetProperty("get").GetProperty("parameters")
+            .EnumerateArray()
+            .ToList();
+
+        Assert.Equal(
+            ["origin", "destination", "departureDate", "passengers", "cabinClass"],
+            parameters.Select(parameter => parameter.GetProperty("name").GetString()));
+        Assert.All(parameters, parameter =>
+        {
+            Assert.True(parameter.GetProperty("required").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(parameter.GetProperty("description").GetString()));
+        });
+    }
+
+    [Theory]
+    [InlineData("CabinClass", new[] { "Economy", "Business", "FirstClass" })]
+    [InlineData("ProviderStatus", new[] { "Succeeded", "Failed", "TimedOut" })]
+    public async Task Enums_are_documented_by_name(string schema, string[] names)
+    {
+        var values = (await Document())
+            .GetProperty("components").GetProperty("schemas").GetProperty(schema).GetProperty("enum")
+            .EnumerateArray()
+            .Select(value => value.GetString());
+
+        Assert.Equal(names, values);
+    }
+
+    [Fact]
+    public async Task Contracts_carry_their_xml_documentation()
+    {
+        var price = (await Document()).GetProperty("components").GetProperty("schemas").GetProperty("PriceResponse");
+
+        Assert.StartsWith("What one passenger pays", price.GetProperty("properties").GetProperty("perPassenger")
+            .GetProperty("description").GetString());
+        Assert.StartsWith("What the whole booking costs", price.GetProperty("properties").GetProperty("total")
+            .GetProperty("description").GetString());
+    }
+}

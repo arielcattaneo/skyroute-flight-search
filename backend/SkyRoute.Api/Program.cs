@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using SkyRoute.Api.OpenApi;
 using SkyRoute.Api.Validation;
 using SkyRoute.Application;
 using SkyRoute.Application.Search;
@@ -6,11 +7,15 @@ using SkyRoute.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Enums travel as their names ("Economy", "TimedOut"), not as numbers.
+// Enums travel as their names ("Economy", "TimedOut"), not as numbers. MVC
+// serialises responses with its own JSON options, and the OpenAPI document is
+// generated from the general HTTP JSON options, so both get the converter.
 builder.Services
     .AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddOpenApi(options => options.AddOperationTransformer<RequiredParametersTransformer>());
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FlightSearchRequestValidator>();
