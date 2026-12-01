@@ -1,5 +1,6 @@
 using System.Reflection;
 using SkyRoute.Application.Airports;
+using SkyRoute.Application.Providers;
 using SkyRoute.Domain.Pricing;
 using InfrastructureRegistration = SkyRoute.Infrastructure.DependencyInjection;
 
@@ -72,5 +73,17 @@ public sealed class DependencyRuleTests
     public void The_infrastructure_exposes_nothing_but_its_registration()
     {
         Assert.Equal([typeof(InfrastructureRegistration)], Infrastructure.GetExportedTypes());
+    }
+
+    [Fact]
+    public void Every_airline_provider_is_an_infrastructure_adapter()
+    {
+        var providers = new[] { Domain, Application, Infrastructure, Api }
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.IsAssignableTo(typeof(IFlightProvider)))
+            .ToList();
+
+        Assert.NotEmpty(providers);
+        Assert.All(providers, provider => Assert.Same(Infrastructure, provider.Assembly));
     }
 }
