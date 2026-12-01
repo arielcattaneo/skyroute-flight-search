@@ -120,6 +120,18 @@ public abstract class FlightProviderContractTests
     }
 
     [Fact]
+    public async Task Offer_ids_are_unique_within_a_search_and_stable_across_searches()
+    {
+        var criteria = new FlightSearchCriteria(Airport("EZE"), Airport("MAD"), Date("2026-12-15"), 3, CabinClass.Economy);
+
+        var first = await CreateProvider().SearchAsync(criteria, CancellationToken.None);
+        var second = await CreateProvider().SearchAsync(criteria, CancellationToken.None);
+
+        Assert.Equal(first.Count, first.Select(offer => offer.Id).Distinct().Count());
+        Assert.Equal(first.Select(offer => offer.Id), second.Select(offer => offer.Id));
+    }
+
+    [Fact]
     public async Task Total_is_the_per_passenger_price_times_the_passengers()
     {
         var criteria = new FlightSearchCriteria(Airport("GRU"), Airport("JFK"), Date("2026-12-15"), 9, CabinClass.FirstClass);

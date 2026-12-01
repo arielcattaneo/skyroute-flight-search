@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using SkyRoute.Domain.Pricing;
 using SkyRoute.Domain.Routes;
 
@@ -35,6 +38,7 @@ public sealed class FlightOffer
             throw new ArgumentException("A flight lands after it departs.", nameof(arrival));
         }
 
+        Id = IdentityOf(provider, flightNumber, departure);
         Provider = provider;
         FlightNumber = flightNumber;
         Route = route;
@@ -43,6 +47,21 @@ public sealed class FlightOffer
         Cabin = cabin;
         Price = price;
     }
+
+    /// <summary>
+    /// Identifies the flight this offer is for: 16 lowercase hexadecimal
+    /// characters, the same for the same flight in every search and every
+    /// process.
+    /// </summary>
+    /// <remarks>
+    /// Derived from the provider, the flight number and the departure instant,
+    /// which together name one flight. The cabin, the passengers and the price
+    /// are left out on purpose: they belong to the search and to the offer's
+    /// price, which a booking checks separately. The id is a hash, so it is
+    /// safe in a URL and cannot be taken apart to read a provider or a flight
+    /// number from it.
+    /// </remarks>
+    public string Id { get; }
 
     /// <summary>Display name of the provider that offers the flight.</summary>
     public string Provider { get; }
@@ -70,4 +89,19 @@ public sealed class FlightOffer
 
     /// <summary>Per-passenger and total price.</summary>
     public OfferPrice Price { get; }
+
+    /// <summary>
+    /// The first 8 bytes of a SHA-256 hash of the provider, the flight number
+    /// and the departure in UTC. Unlike <see cref="string.GetHashCode()"/>, it
+    /// does not change from one process to the next, and the same instant
+    /// written with another UTC offset gives the same id.
+    /// </summary>
+    private static string IdentityOf(string provider, string flightNumber, DateTimeOffset departure)
+    {
+        var key = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{provider}\n{flightNumber}\n{departure.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}");
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 8));
+    }
 }
