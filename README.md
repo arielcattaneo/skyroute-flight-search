@@ -70,9 +70,14 @@ Recent npm versions may warn during `npm ci` that the install script of
 `msgpackr-extract` was not run. It is an optional native speed-up used by the
 build tooling; everything works without it.
 
-Open <http://localhost:4200>. The page should say
-**"Connected to SkyRoute API (Development)"**, with the server time. If it says
-"Backend unreachable", the API from the previous step is not running.
+Open <http://localhost:4200>. The page shows the flight search form, with the
+airports in the **From** and **To** lists. If it says "Backend unreachable",
+the API from the previous step is not running.
+
+To see it work, search from Buenos Aires (EZE) to Madrid (MAD) for 3
+passengers on any date in the next year. Each result shows the total for the 3
+passengers as its headline price, and the price per passenger below it. The
+search is kept in the page address, so reloading the page repeats it.
 
 The Angular dev server forwards every request under `/api` to
 `http://localhost:5080` (see `frontend/proxy.conf.json`), so the browser talks
@@ -151,3 +156,11 @@ Anything left out goes here, with what would have been done instead.
 - **Eight airports.** The catalogue is a fixed dataset in code. A real system
   would load it from a data source: another adapter behind the same
   `IAirportCatalog` port, with nothing else changed.
+- **The search form's date limits use the browser's calendar.** The server
+  decides what "today" is at the origin airport, so near midnight the two can
+  disagree by a day; the server's message then appears under the date. Sending
+  each airport's time zone would let the browser compute the same date, at the
+  cost of a larger contract.
+- **The frontend's API types are written by hand.** Each one names the C# record
+  it mirrors. With a larger contract, they would be generated from the OpenAPI
+  document so a renamed field fails the build.

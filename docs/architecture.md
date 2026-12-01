@@ -171,8 +171,8 @@ construction:
 
 The API sends both values in separate, differently named fields
 (`price.perPassenger` and `price.total`), always together. Clients display them
-and never compute money. The UI will show the total as the headline and the
-per-passenger price as secondary information.
+and never compute money. The UI shows the total as the headline and the
+per-passenger price as secondary information (section 11).
 
 **Alternatives considered.**
 
@@ -313,8 +313,9 @@ Three details keep the OpenAPI document accurate:
 ## 7. What is tested, and what is not
 
 **Decision.** xUnit tests in `backend/SkyRoute.Tests`, in folders that mirror
-the projects. The weight is on the domain, which is pure code: that is where the
-correctness risk is, and where tests are cheap.
+the projects, and Vitest tests next to the code they test in `frontend/src`.
+The weight is on the domain, which is pure code: that is where the correctness
+risk is, and where tests are cheap.
 
 | Area | Test classes | What they pin |
 |---|---|---|
@@ -325,6 +326,8 @@ correctness risk is, and where tests are cheap.
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
 | Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
 | API | `FlightSearchEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; each validation error, with one message under the right parameter; "today" judged at the origin airport; required flags, descriptions and enum names in the OpenAPI document |
+| Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
+| Display and URL rules | `flight-format.spec`, `money-pipe.spec`, `search-criteria.spec`, `clock.spec`, `flights-api.spec` | Local times read from the offset, whatever the machine's zone; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
 
 How the tests are written:
 
@@ -338,9 +341,17 @@ How the tests are written:
   happen.
 - **The time zone tests double as an environment check**: they fail if the
   operating system does not resolve the IANA zones.
+- **Frontend tests are zoneless**: act, `await fixture.whenStable()`, assert.
+  Routed components are tested through `RouterTestingHarness` with the real
+  routes, never a mocked router, and HTTP through `HttpTestingController`.
+  The date comes from a fixed `Clock`.
+- **Accessibility is tested with axe** (`src/testing/axe.ts`) on the rendered
+  form, results and page. jsdom does no painting and a component is not a whole
+  page, so the contrast and landmark rules are off there; contrast is measured
+  in a browser instead (section 11).
 
-Not tested yet: the frontend, which arrives with the search screen, and
-browser tests, which would cover what only a browser can show.
+Not tested yet: browser tests, which would cover what only a real browser can
+show, such as the network tab staying quiet when the results are re-sorted.
 
 **Cost.** The parallelism test measures elapsed time, so a machine running at
 under a third of its normal speed could fail it.
@@ -451,8 +462,10 @@ Local development:
   backend lives. The browser sees a single origin, and the API needs no CORS
   configuration.
 - `GET /api/status` returns a `StatusResponse` (service name, environment,
-  server time). The root page shows it, which proves the whole chain works:
-  browser, dev server, proxy, API and back.
+  server time), a liveness check for the API on its own. In the browser, the
+  search page's first request, the airport list, proves the whole chain works:
+  browser, dev server, proxy, API and back. If it fails, the page says the
+  backend is unreachable.
 - Generated scaffolding that nothing uses was removed: the template's sample
   endpoint and placeholder classes, the frontend's editor settings and its
   boilerplate README. Angular CLI analytics is disabled in `angular.json`, so
@@ -568,3 +581,125 @@ formula.
 - Time zone rules come from the operating system's time zone data (ICU on
   Windows, tzdata on Linux and macOS). An outdated system could disagree with
   the published rules; the time zone tests would catch it.
+
+---
+
+## 11. The search screen
+
+**Decision.** The root URL shows the search page: a form above the results.
+The code is split by responsibility:
+
+| Piece | Responsibility |
+|---|---|
+| `SearchPage` (`frontend/src/app/search/search-page/`) | Reads the search from the URL, runs it, and holds the state of the screen |
+| `SearchForm` | The fields and the client-side checks; emits a valid search |
+| `FlightResults` | The table, the empty state and the airline notice; formats, never computes |
+| `search-criteria.ts` | URL to search and back, the limits mirrored from `FlightSearchCriteria`, and the rules the form and the page share |
+| `flight-format.ts`, `shared/money-pipe.ts` | Display rules as plain functions, with pipes that only delegate to them |
+| `api/` | The HTTP clients, and the contract types mirrored by hand from `SkyRoute.Api/Contracts` |
+| `core/clock.ts` | Today's date, replaceable in tests |
+
+*The URL holds the submitted search.* Submitting the form navigates to
+`/?origin=EZE&destination=MAD&departureDate=2026-12-15&passengers=3&cabinClass=Economy`,
+with the same names as the API's query parameters, and every search runs from
+the URL. Reloading the page or coming back to it with the browser's back button
+repeats the search, and because the simulated airlines are deterministic, it
+shows the same results. Submitting the same search again runs it again, which
+is how a failed search is retried. A new search cancels the one still running:
+the browser aborts its request, and the API cancels the providers' work through
+the request's cancellation token (section 1). The sort order will not be part
+of the URL (section 6).
+
+*The client mirrors the rules; the server decides.* The form checks what the
+API checks: every field present, origin and destination different, 1 to 9
+passengers (offered as a list, so no other value can be chosen), and a date
+from today to 365 days ahead. The limits are constants mirrored from
+`FlightSearchCriteria`. Two things the client cannot know exactly:
+
+- *Today.* The client uses the browser's calendar; the server uses the origin
+  airport's (section 4). Near midnight they can disagree by a day.
+- *The airports.* The client only knows the list it was given.
+
+When the server rejects a search, its `400` answer is shown under the field it
+names. The error keys are the query parameter names, which are also the names
+of the form controls, so each message lands on its field without a translation
+table. A URL edited by hand is read value by value: a malformed value is
+dropped, and a search the rules reject is not sent, while the form shows why.
+
+*Times are the airports' local times.* The API sends each time as ISO 8601
+with the airport's UTC offset. The client reads the clock time from the text
+and never builds a `Date` from it, because a `Date` would be shown in the
+browser's time zone: a traveller in Madrid would see a Buenos Aires departure
+in Madrid time. An arrival on a later local day carries "+1". The searched date
+is a calendar date, so it is formatted in UTC, which keeps it from moving to
+the previous day west of Greenwich.
+
+*Money is formatted, never computed.* Each row shows the total in bold, labelled
+"total", and below it, smaller, the price per passenger and the passenger
+count ("USD 1,526.63 per passenger × 3"). Both numbers come from the server
+(section 3). One function formats money, `formatMoney`:
+
+- It shows the currency code, not "$", because in Argentina and Chile "$" means
+  the local currency.
+- It always shows two decimals. The API sends whole cents, so formatting never
+  rounds.
+- Angular's `CurrencyPipe` can show the code too, but in English it writes it
+  against the number ("USD4,579.89"), so it is not used.
+
+*The frontend names no airline.* Airline names come only from the API: the
+offers and the list of providers. The loading message says "Searching
+flights…". When an airline fails or does not answer in time, a notice names it
+as the API does, and it also appears with an empty result, so "there are no
+flights" and "an airline did not answer" read differently. A new airline
+changes nothing here (section 1).
+
+*Angular choices, for version 21.*
+
+- Standalone components with `OnPush` change detection, set explicitly.
+  `angular.json` makes it the default for generated components.
+- State in signals (`toSignal`, `computed`), and signal inputs and outputs.
+- Reactive Forms with `NonNullableFormBuilder`, and `HttpClient`.
+  Signal Forms and `httpResource` exist in version 21 but are marked
+  experimental; they are the natural replacement after an upgrade.
+- One `effect`, which copies the search from the URL into the reactive form.
+  The form is an imperative API, which is what effects are for. No effect
+  copies one signal into another.
+- Nothing calls `new Date()` directly. `Clock` provides today, and tests replace
+  it, as the backend does with `TimeProvider` (section 7).
+- The search route is loaded eagerly, because it is the landing page.
+
+*Accessibility, to WCAG AA.*
+
+- Every field has a label. An error is linked to its field with
+  `aria-describedby`, and the field is marked `aria-invalid`.
+- A submission that fails moves the focus to the first field with an error.
+- A polite status region announces "Searching flights…", the number of flights
+  found, or the problem.
+- The table has a caption and column headers.
+- Colours meet AA contrast: 4.5:1 for text, 3:1 for control borders. The lowest
+  pair in use is 5.74:1 for text and 4.30:1 for a border.
+- axe runs in the tests on the form, the results and the whole page (section 7).
+
+**Alternatives considered.**
+
+- *Keeping the search only in the component.* Less code, but reloading or going
+  back loses the results.
+- *Signal Forms and `httpResource`.* The newer APIs, experimental in version 21.
+- *Sending each airport's time zone, so the client can compute today at the
+  origin.* Exact, but the contract grows, the rule exists in two languages, and
+  the server still has the last word.
+- *`DatePipe` for the times.* It converts them to the browser's time zone.
+- *TypeScript types generated from the OpenAPI document.* No drift, but a code
+  generator for eight types. Each hand-written type names the C# record it
+  mirrors.
+- *Cards instead of a table.* Better on a phone, worse for comparing seven
+  columns side by side.
+
+**Cost.**
+
+- The search limits are written twice, in C# and in TypeScript.
+- The contract types are written by hand. A field renamed in C# would only show
+  up in the running application, not in a test.
+- Near midnight, the client's date check can disagree with the server's by a
+  day. The server's message is then shown under the date.
+- On a narrow screen the table scrolls sideways.
