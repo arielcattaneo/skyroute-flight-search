@@ -76,6 +76,16 @@ describe('SearchForm', () => {
     await fixture.whenStable();
   }
 
+  function optionCodes(id: string): string[] {
+    return [...element.querySelectorAll<HTMLOptionElement>(`#${id} optgroup option`)].map(
+      (o) => o.value,
+    );
+  }
+
+  function groupLabels(id: string): (string | null)[] {
+    return [...element.querySelectorAll(`#${id} optgroup`)].map((g) => g.getAttribute('label'));
+  }
+
   function errorText(id: string): string | null {
     return element.querySelector(`#${id}-error`)?.textContent?.trim() ?? null;
   }
@@ -140,16 +150,40 @@ describe('SearchForm', () => {
     expect(document.activeElement?.id).toBe('origin');
   });
 
-  it('rejects the same airport at both ends', async () => {
+  it('leaves the airport chosen in one list out of the other', async () => {
     select('origin', 'EZE');
-    select('destination', 'EZE');
-    type('departureDate', '2027-03-15');
+    await fixture.whenStable();
+    expect(optionCodes('destination')).toEqual(['USH', 'MAD']);
 
-    await submit();
+    select('destination', 'MAD');
+    await fixture.whenStable();
+    expect(optionCodes('origin')).toEqual(['EZE', 'USH']);
+    // Spain had only Madrid, so its group is gone from the origin list.
+    expect(groupLabels('origin')).toEqual(['Argentina']);
+    expect(element.querySelector<HTMLSelectElement>('#origin')!.value).toBe('EZE');
+  });
 
-    expect(requested).toEqual([]);
-    expect(errorText('destination')).toBe('The destination must be different from the origin.');
-    expect(document.activeElement?.id).toBe('destination');
+  it('gives a choice back when the other list changes', async () => {
+    select('origin', 'EZE');
+    await fixture.whenStable();
+    select('origin', 'USH');
+    await fixture.whenStable();
+
+    expect(optionCodes('destination')).toEqual(['EZE', 'MAD']);
+  });
+
+  it('keeps the origin when a URL names the same airport at both ends', async () => {
+    await showSearch({
+      origin: 'EZE',
+      destination: 'EZE',
+      departureDate: '2026-12-15',
+      passengers: 1,
+      cabinClass: 'Economy',
+    });
+
+    expect(element.querySelector<HTMLSelectElement>('#origin')!.value).toBe('EZE');
+    expect(element.querySelector<HTMLSelectElement>('#destination')!.value).toBe('');
+    expect(errorText('destination')).toBe('Choose where you fly to.');
   });
 
   it('rejects a date in the past and one more than 365 days ahead', async () => {

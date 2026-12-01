@@ -9,7 +9,7 @@
       [attr.aria-describedby]="originError ? 'origin-error' : null"
     >
       <option value="" disabled>Choose an airport</option>
-      @for (group of countries(); track group.country) {
+      @for (group of originCountries(); track group.country) {
         <optgroup [label]="group.country">
           @for (airport of group.airports; track airport.code) {
             <option [value]="airport.code">{{ airport.city }} ({{ airport.code }})</option>
@@ -32,7 +32,7 @@
       [attr.aria-describedby]="destinationError ? 'destination-error' : null"
     >
       <option value="" disabled>Choose an airport</option>
-      @for (group of countries(); track group.country) {
+      @for (group of destinationCountries(); track group.country) {
         <optgroup [label]="group.country">
           @for (airport of group.airports; track airport.code) {
             <option [value]="airport.code">{{ airport.city }} ({{ airport.code }})</option>

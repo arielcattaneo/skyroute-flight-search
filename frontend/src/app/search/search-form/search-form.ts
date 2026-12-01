@@ -9,11 +9,11 @@ import {
   output,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   NonNullableFormBuilder,
   ReactiveFormsModule,
-  ValidationErrors,
   ValidatorFn,
   Validators,
 } from '@angular/forms';
@@ -95,24 +95,38 @@ export class SearchForm {
   protected readonly minDate = this.clock.today();
   protected readonly maxDate = lastSearchableDate(this.minDate);
 
-  protected readonly form = inject(NonNullableFormBuilder).group(
-    {
-      origin: [DEFAULTS.origin, Validators.required],
-      destination: [DEFAULTS.destination, Validators.required],
-      departureDate: [DEFAULTS.departureDate, [Validators.required, this.searchableDate()]],
-      passengers: [DEFAULTS.passengers, Validators.required],
-      cabinClass: [DEFAULTS.cabinClass as CabinClass, Validators.required],
-    },
-    { validators: differentAirports },
-  );
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    origin: [DEFAULTS.origin, Validators.required],
+    destination: [DEFAULTS.destination, Validators.required],
+    departureDate: [DEFAULTS.departureDate, [Validators.required, this.searchableDate()]],
+    passengers: [DEFAULTS.passengers, Validators.required],
+    cabinClass: [DEFAULTS.cabinClass as CabinClass, Validators.required],
+  });
 
-  protected readonly countries = computed(() => groupByCountry(this.airports()));
+  private readonly origin = toSignal(this.form.controls.origin.valueChanges, {
+    initialValue: DEFAULTS.origin,
+  });
+  private readonly destination = toSignal(this.form.controls.destination.valueChanges, {
+    initialValue: DEFAULTS.destination,
+  });
+
+  /*
+   * Each list leaves out the airport chosen in the other, so the same airport
+   * cannot be picked at both ends and there is no error to show for it. The
+   * server still rejects such a search.
+   */
+  protected readonly originCountries = computed(() =>
+    groupByCountry(this.airports().filter((airport) => airport.code !== this.destination())),
+  );
+  protected readonly destinationCountries = computed(() =>
+    groupByCountry(this.airports().filter((airport) => airport.code !== this.origin())),
+  );
 
   constructor() {
     // The one effect in the form: it copies the search from the URL into the
     // reactive form, which is an imperative API. Nothing else is synced here.
     effect(() => {
-      const search = this.search();
+      const search = withDifferentAirports(this.search());
       untracked(() => {
         this.form.reset({ ...DEFAULTS, ...search });
         // A search that came in the URL but cannot run shows why straight away.
@@ -140,9 +154,6 @@ export class SearchForm {
   protected error(field: FieldName): string | null {
     const control = this.form.controls[field];
 
-    if (field === 'destination' && this.form.hasError('sameAirports') && control.touched) {
-      return 'The destination must be different from the origin.';
-    }
     if (control.invalid && control.touched) {
       return this.clientMessage(field, control);
     }
@@ -190,10 +201,16 @@ const REQUIRED_MESSAGES: Readonly<Record<FieldName, string>> = {
   cabinClass: 'Choose a cabin class.',
 };
 
-/** Origin and destination must be different airports. */
-function differentAirports(group: AbstractControl): ValidationErrors | null {
-  const { origin, destination } = group.value as Partial<FlightSearchRequest>;
-  return origin && destination && origin === destination ? { sameAirports: true } : null;
+/**
+ * A URL edited by hand can name the same airport at both ends, which the lists
+ * cannot show. The origin is kept and the destination is left to choose.
+ */
+function withDifferentAirports(search: PartialSearch): PartialSearch {
+  if (search.destination === undefined || search.destination !== search.origin) {
+    return search;
+  }
+  const { destination: _, ...withoutDestination } = search;
+  return withoutDestination;
 }
 
 /** Groups airports by country, keeping the order in which the countries first appear. */

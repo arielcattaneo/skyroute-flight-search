@@ -610,11 +610,19 @@ the browser aborts its request, and the API cancels the providers' work through
 the request's cancellation token (section 1). The sort order will not be part
 of the URL (section 6).
 
-*The client mirrors the rules; the server decides.* The form checks what the
-API checks: every field present, origin and destination different, 1 to 9
-passengers (offered as a list, so no other value can be chosen), and a date
-from today to 365 days ahead. The limits are constants mirrored from
-`FlightSearchCriteria`. Two things the client cannot know exactly:
+*The client mirrors the rules; the server decides.* The form follows what the
+API checks: every field present, and a date from today to 365 days ahead. Two
+rules are kept by what the form offers rather than by an error message:
+
+- *Different airports.* Each airport list leaves out the airport chosen in the
+  other, so the same airport cannot be picked at both ends. A URL edited by
+  hand that names it twice keeps the origin and leaves the destination to
+  choose.
+- *1 to 9 passengers.* They are offered as a list, so no other value can be
+  chosen.
+
+The limits are constants mirrored from `FlightSearchCriteria`. Two things the
+client cannot know exactly:
 
 - *Today.* The client uses the browser's calendar; the server uses the origin
   airport's (section 4). Near midnight they can disagree by a day.
