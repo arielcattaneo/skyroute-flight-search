@@ -1,0 +1,7 @@
+# Editor configuration, see https://editorconfig.org
+# frontend/ has its own .editorconfig with root = true, which repeats the line
+# ending setting.
+root = true
+
+[*]
+end_of_line = lf
