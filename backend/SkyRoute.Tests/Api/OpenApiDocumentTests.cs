@@ -35,6 +35,7 @@ public sealed class OpenApiDocumentTests(SkyRouteApiFactory factory) : IClassFix
     [Theory]
     [InlineData("CabinClass", new[] { "Economy", "Business", "FirstClass" })]
     [InlineData("ProviderStatus", new[] { "Succeeded", "Failed", "TimedOut" })]
+    [InlineData("TravelDocumentType", new[] { "Passport", "NationalId" })]
     public async Task Enums_are_documented_by_name(string schema, string[] names)
     {
         var values = (await Document())
@@ -53,6 +54,17 @@ public sealed class OpenApiDocumentTests(SkyRouteApiFactory factory) : IClassFix
         Assert.StartsWith("What one passenger pays", price.GetProperty("properties").GetProperty("perPassenger")
             .GetProperty("description").GetString());
         Assert.StartsWith("What the whole booking costs", price.GetProperty("properties").GetProperty("total")
+            .GetProperty("description").GetString());
+    }
+
+    [Fact]
+    public async Task The_offer_id_and_required_document_are_described()
+    {
+        var offer = (await Document()).GetProperty("components").GetProperty("schemas")
+            .GetProperty("FlightOfferResponse").GetProperty("properties");
+
+        Assert.StartsWith("Identifies the flight", offer.GetProperty("id").GetProperty("description").GetString());
+        Assert.StartsWith("The document every traveller needs", offer.GetProperty("requiredDocument")
             .GetProperty("description").GetString());
     }
 }

@@ -85,6 +85,34 @@ public sealed class FlightSearchEndpointTests(SkyRouteApiFactory factory) : ICla
     }
 
     [Fact]
+    public async Task Every_offer_carries_its_own_stable_id()
+    {
+        var (_, body) = await Search(ValidQuery);
+        var result = JsonSerializer.Deserialize<FlightSearchResponse>(body, ApiJson.Options)!;
+
+        // GlobalAir GA6933 at 21:30 in Buenos Aires: see FlightOfferTests.
+        Assert.Contains("{\"id\":\"8fda0d66a43e3db0\",\"provider\":\"GlobalAir\",\"flightNumber\":\"GA6933\"", body);
+        Assert.All(result.Offers, offer => Assert.Matches("^[0-9a-f]{16}$", offer.Id));
+        Assert.Equal(result.Offers.Count, result.Offers.Select(offer => offer.Id).Distinct().Count());
+        Assert.Equal(result.Offers.Select(offer => offer.Id), (await SearchOk(ValidQuery)).Offers.Select(offer => offer.Id));
+    }
+
+    [Theory]
+    [InlineData("EZE", "MAD", "Passport")]
+    [InlineData("MDZ", "SCL", "Passport")]
+    [InlineData("EZE", "COR", "NationalId")]
+    public async Task Every_offer_says_which_document_its_route_requires(
+        string origin, string destination, string document)
+    {
+        var (_, body) = await Search(
+            $"origin={origin}&destination={destination}&departureDate=2026-12-15&passengers=1&cabinClass=Economy");
+        var offers = JsonDocument.Parse(body).RootElement.GetProperty("offers").EnumerateArray().ToList();
+
+        Assert.NotEmpty(offers);
+        Assert.All(offers, offer => Assert.Equal(document, offer.GetProperty("requiredDocument").GetString()));
+    }
+
+    [Fact]
     public async Task Airport_codes_are_accepted_in_any_case()
     {
         var result = await SearchOk("origin=eze&destination=Mad&departureDate=2026-12-15&passengers=1&cabinClass=economy");
