@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+artifacts/
+TestResults/
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+npm-debug.log*
+
+# Editors
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# OS
+Thumbs.db
+desktop.ini
