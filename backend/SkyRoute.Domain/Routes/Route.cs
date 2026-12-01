@@ -1,4 +1,5 @@
 using SkyRoute.Domain.Airports;
+using SkyRoute.Domain.Travellers;
 
 namespace SkyRoute.Domain.Routes;
 
@@ -34,6 +35,19 @@ public sealed class Route
     /// </summary>
     public RouteKind Kind =>
         Origin.CountryCode == Destination.CountryCode ? RouteKind.Domestic : RouteKind.International;
+
+    /// <summary>
+    /// The document every traveller needs on this route: a passport to cross a
+    /// border, a national ID inside one country. Derived from <see cref="Kind"/>;
+    /// this is the only place that decides it, and nothing a client sends can
+    /// change it.
+    /// </summary>
+    public TravelDocumentType RequiredDocument => Kind switch
+    {
+        RouteKind.Domestic => TravelDocumentType.NationalId,
+        RouteKind.International => TravelDocumentType.Passport,
+        _ => throw new InvalidOperationException($"Unknown route kind {Kind}."),
+    };
 
     /// <summary>
     /// Great-circle distance between the airports, rounded to whole kilometres

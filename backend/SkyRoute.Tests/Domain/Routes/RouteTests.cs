@@ -1,4 +1,5 @@
 using SkyRoute.Domain.Routes;
+using SkyRoute.Domain.Travellers;
 using SkyRoute.Infrastructure.Airports;
 
 namespace SkyRoute.Tests.Domain.Routes;
@@ -26,6 +27,24 @@ public sealed class RouteTests
     public void Airports_in_different_countries_make_an_international_route(string origin, string destination)
     {
         Assert.Equal(RouteKind.International, Route(origin, destination).Kind);
+    }
+
+    [Theory]
+    [InlineData("EZE", "COR")]
+    [InlineData("COR", "USH")]
+    [InlineData("MDZ", "EZE")]
+    public void A_domestic_route_requires_a_national_id(string origin, string destination)
+    {
+        Assert.Equal(TravelDocumentType.NationalId, Route(origin, destination).RequiredDocument);
+    }
+
+    [Theory]
+    [InlineData("EZE", "MAD")]
+    [InlineData("GRU", "JFK")]
+    [InlineData("MDZ", "SCL")]
+    public void An_international_route_requires_a_passport(string origin, string destination)
+    {
+        Assert.Equal(TravelDocumentType.Passport, Route(origin, destination).RequiredDocument);
     }
 
     [Theory]
