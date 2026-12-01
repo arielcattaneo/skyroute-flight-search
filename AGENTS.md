@@ -18,7 +18,7 @@ shortcut is deliberate and written down under "Known limitations" in the README.
 |---|---|---|
 | Backend | ASP.NET Core on **.NET 10 (LTS)** | LTS, so anyone can run it without installing a preview SDK. Pinned in `global.json`. |
 | Frontend | **Angular 21 (LTS)**, standalone components, signals | Same LTS reasoning. Angular 21 supports the installed Node 24. |
-| Tests | xUnit for the backend, Angular's default runner for the frontend | Pricing rules and route classification are pure functions, so they are cheap to test and they are where the correctness risk lives. |
+| Tests | xUnit for the backend, **Vitest** for the frontend (Angular 21's default, run through `ng test`). **Not Jasmine or Karma**: their APIs (`jasmine.*`, `spyOn`, `withContext`, `toBeTrue`) do not exist here; use Vitest's (`vi.fn`, `vi.spyOn`, `expect(value, message)`). | Pricing rules and route classification are pure functions, so they are cheap to test and they are where the correctness risk lives. |
 
 **Do not use the globally installed Angular CLI.** It is version 17 and does not
 support the installed Node 24. Always go through `npx @angular/cli@21`.
@@ -58,7 +58,9 @@ These are the invariants. Breaking one is a bug even if the tests pass.
 
 ## Working agreements
 
-- **Keep `dotnet test` green.** Run it after every backend change, not at the end.
+- **Keep both test suites green.** `dotnet test` after every backend change,
+  `npm test -- --watch=false` from `frontend/` after every frontend change, not
+  at the end.
 - **One concern per commit**, imperative subject line, in English.
 - **Write the decision down when you make it.** `docs/architecture.md` grows
   with the code, it is not written at the end. When a requirement turns out to
