@@ -1,0 +1,104 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Search flights">
+  @let originError = error('origin');
+  <div class="field">
+    <label for="origin">From</label>
+    <select
+      id="origin"
+      formControlName="origin"
+      [attr.aria-invalid]="originError !== null"
+      [attr.aria-describedby]="originError ? 'origin-error' : null"
+    >
+      <option value="" disabled>Choose an airport</option>
+      @for (group of countries(); track group.country) {
+        <optgroup [label]="group.country">
+          @for (airport of group.airports; track airport.code) {
+            <option [value]="airport.code">{{ airport.city }} ({{ airport.code }})</option>
+          }
+        </optgroup>
+      }
+    </select>
+    @if (originError) {
+      <p id="origin-error" class="error">{{ originError }}</p>
+    }
+  </div>
+
+  @let destinationError = error('destination');
+  <div class="field">
+    <label for="destination">To</label>
+    <select
+      id="destination"
+      formControlName="destination"
+      [attr.aria-invalid]="destinationError !== null"
+      [attr.aria-describedby]="destinationError ? 'destination-error' : null"
+    >
+      <option value="" disabled>Choose an airport</option>
+      @for (group of countries(); track group.country) {
+        <optgroup [label]="group.country">
+          @for (airport of group.airports; track airport.code) {
+            <option [value]="airport.code">{{ airport.city }} ({{ airport.code }})</option>
+          }
+        </optgroup>
+      }
+    </select>
+    @if (destinationError) {
+      <p id="destination-error" class="error">{{ destinationError }}</p>
+    }
+  </div>
+
+  @let dateError = error('departureDate');
+  <div class="field">
+    <label for="departureDate">Departure date</label>
+    <input
+      id="departureDate"
+      type="date"
+      formControlName="departureDate"
+      [min]="minDate"
+      [max]="maxDate"
+      [attr.aria-invalid]="dateError !== null"
+      [attr.aria-describedby]="dateError ? 'departureDate-error' : null"
+    />
+    @if (dateError) {
+      <p id="departureDate-error" class="error">{{ dateError }}</p>
+    }
+  </div>
+
+  @let passengersError = error('passengers');
+  <div class="field">
+    <label for="passengers">Passengers</label>
+    <select
+      id="passengers"
+      formControlName="passengers"
+      [attr.aria-invalid]="passengersError !== null"
+      [attr.aria-describedby]="passengersError ? 'passengers-error' : null"
+    >
+      @for (count of passengerCounts; track count) {
+        <option [ngValue]="count">{{ count }}</option>
+      }
+    </select>
+    @if (passengersError) {
+      <p id="passengers-error" class="error">{{ passengersError }}</p>
+    }
+  </div>
+
+  @let cabinError = error('cabinClass');
+  <div class="field">
+    <label for="cabinClass">Cabin</label>
+    <select
+      id="cabinClass"
+      formControlName="cabinClass"
+      [attr.aria-invalid]="cabinError !== null"
+      [attr.aria-describedby]="cabinError ? 'cabinClass-error' : null"
+    >
+      @for (cabin of cabinClasses; track cabin) {
+        <option [value]="cabin">{{ cabin | cabinLabel }}</option>
+      }
+    </select>
+    @if (cabinError) {
+      <p id="cabinClass-error" class="error">{{ cabinError }}</p>
+    }
+  </div>
+
+  <button type="submit" [disabled]="searching()">
+    {{ searching() ? 'Searching…' : 'Search flights' }}
+  </button>
+</form>
