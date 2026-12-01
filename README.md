@@ -161,6 +161,11 @@ Anything left out goes here, with what would have been done instead.
   disagree by a day; the server's message then appears under the date. Sending
   each airport's time zone would let the browser compute the same date, at the
   cost of a larger contract.
+- **The order of the results lives only in the page.** Reloading or sharing the
+  link keeps the search but goes back to the lowest price first; the order could
+  travel as one more query parameter that the search ignores. The browser can
+  sort because a search returns every offer at once: with paged results, sorting
+  would move to the API.
 - **The frontend's API types are written by hand.** Each one names the C# record
   it mirrors. With a larger contract, they would be generated from the OpenAPI
   document so a renamed field fails the build.

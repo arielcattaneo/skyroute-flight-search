@@ -306,7 +306,83 @@ Three details keep the OpenAPI document accurate:
 
 ## 6. Why sorting happens in the browser
 
-**Decision.** _TODO_
+**Decision.** The API returns the offers of a search in no particular order,
+and the browser sorts them. Changing the order rearranges the offers already
+received and sends no request.
+
+**Why.**
+
+- A search answers with every offer at once: two airlines, a few flights each.
+  Nothing is paged, so the browser already holds everything any order needs.
+- The order is how the traveller looks at the answer, not part of the question.
+  Asking the airlines again to see the same flights in another order would cost
+  a round trip and, with real airlines, part of their quota.
+- Re-sorting is instant and cannot fail: there is no request that could time
+  out between one order and the next.
+
+The orders, in `frontend/src/app/search/flight-sort.ts`, as plain functions:
+
+| Order | Keys, in turn |
+|---|---|
+| Price, lowest first (the default) | total ↑, departure ↑, airline, flight number |
+| Price, highest first | total ↓, departure ↑, airline, flight number |
+| Duration, shortest first | duration ↑, total ↑, departure ↑, airline, flight number |
+| Departure, earliest first | departure ↑, total ↑, airline, flight number |
+
+Where the requirement names the orders and says nothing more, this is how they
+are read:
+
+- **The default is the lowest price.** The contract leaves the API's order
+  unspecified, so it is not offered as an order of its own.
+- **Price means the total**, the headline figure. Every offer in one answer is
+  priced for the same passengers, so the price per passenger would give the
+  same order; sorting by the figure shown in bold keeps the two from being
+  confused (section 3).
+- **Departure time means earliest first, compared as instants.** Each time
+  carries its airport's UTC offset (section 10), and on the day a clock changes
+  two departures from the same airport carry different offsets, so their text
+  would sort wrongly. Reading an instant is not displaying a time, so this does
+  not go against section 11.
+- **Ties are broken explicitly.** Every flight of one airline on a route takes
+  the same time (section 10), so the duration order is mostly ties. Each order
+  ends in a key no two offers share, so the result never depends on the order
+  the offers arrived in. "Highest first" reverses only the price: at the same
+  price, the earlier departure still comes first.
+- **Comparisons use `<` and `>`**, never a subtraction, so the client still does
+  no arithmetic on money.
+
+*The control and the state.* A "Sort by" list sits above the table, and the
+header of the column sorted by carries `aria-sort`. The order is held by
+`SearchPage`, not by the results, so it survives a new search: a traveller who
+chose the shortest flights and then changes the date still sees the shortest
+first. It is not in the URL, so changing it never runs the search again;
+reloading the page keeps the search and goes back to the lowest price.
+
+*How it is shown to hold.* `search-page.spec` changes the order four times and
+checks that no request is sent and the URL stays the same, on top of the
+`HttpTestingController.verify()` that runs after every test. In a browser, the
+network tab shows one search request however often the order changes; no
+browser test automates that yet (section 7).
+
+**Alternatives considered.**
+
+- *A sort parameter on the API.* Needed once results are paged, because the
+  client can only sort the page it has. Until then it is a round trip that
+  changes nothing but the order.
+- *The order in the URL.* A shared link would keep it, but every change would
+  navigate, and the search runs from the URL (section 11): keeping it from
+  running again would take a rule that tells a new order from a new search.
+- *Sortable column headers.* Usual in a table, but the four orders do not map to
+  "ascending or descending per column": that would add orders nobody asked for
+  (longest flight, latest departure) and put buttons inside the headers.
+- *Resetting the order with each search.* Simpler, all of it inside the results
+  component, but it throws the traveller's choice away whenever the date
+  changes.
+
+**Cost.**
+
+- With paged results, sorting moves to the API and this decision is reversed.
+- Reloading the page or sharing its link loses the order.
 
 ---
 
@@ -326,8 +402,8 @@ risk is, and where tests are cheap.
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
 | Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
 | API | `FlightSearchEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; each validation error, with one message under the right parameter; "today" judged at the origin airport; required flags, descriptions and enum names in the OpenAPI document |
-| Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
-| Display and URL rules | `flight-format.spec`, `money-pipe.spec`, `search-criteria.spec`, `clock.spec`, `flights-api.spec` | Local times read from the offset, whatever the machine's zone; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
+| Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
+| Display and URL rules | `flight-format.spec`, `flight-sort.spec`, `money-pipe.spec`, `search-criteria.spec`, `clock.spec`, `flights-api.spec` | Local times read from the offset, whatever the machine's zone; each order with its tie-breaks, "highest first" reversing only the price, departures compared as instants when the offsets differ, the offers received left untouched; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
 
 How the tests are written:
 
@@ -593,9 +669,10 @@ The code is split by responsibility:
 |---|---|
 | `SearchPage` (`frontend/src/app/search/search-page/`) | Reads the search from the URL, runs it, and holds the state of the screen |
 | `SearchForm` | The fields and the client-side checks; emits a valid search |
-| `FlightResults` | The table, the empty state and the airline notice; formats, never computes |
+| `FlightResults` | The table, its sort control, the empty state and the airline notice; formats and orders, never computes |
 | `search-criteria.ts` | URL to search and back, the limits mirrored from `FlightSearchCriteria`, and the rules the form and the page share |
 | `flight-format.ts`, `shared/money-pipe.ts` | Display rules as plain functions, with pipes that only delegate to them |
+| `flight-sort.ts` | The orders the results can be shown in, as plain functions (section 6) |
 | `api/` | The HTTP clients, and the contract types mirrored by hand from `SkyRoute.Api/Contracts` |
 | `core/clock.ts` | Today's date, replaceable in tests |
 
@@ -607,8 +684,8 @@ repeats the search, and because the simulated airlines are deterministic, it
 shows the same results. Submitting the same search again runs it again, which
 is how a failed search is retried. A new search cancels the one still running:
 the browser aborts its request, and the API cancels the providers' work through
-the request's cancellation token (section 1). The sort order will not be part
-of the URL (section 6).
+the request's cancellation token (section 1). The order of the results is not
+part of the URL: the page holds it, so changing it runs no search (section 6).
 
 *The client mirrors the rules; the server decides.* The form follows what the
 API checks: every field present, and a date from today to 365 days ahead. Two
@@ -666,6 +743,8 @@ changes nothing here (section 1).
 - Standalone components with `OnPush` change detection, set explicitly.
   `angular.json` makes it the default for generated components.
 - State in signals (`toSignal`, `computed`), and signal inputs and outputs.
+  The order of the results is a `model()` on `FlightResults`, bound two-way
+  to a signal in `SearchPage`.
 - Reactive Forms with `NonNullableFormBuilder`, and `HttpClient`.
   Signal Forms and `httpResource` exist in version 21 but are marked
   experimental; they are the natural replacement after an upgrade.
@@ -683,7 +762,8 @@ changes nothing here (section 1).
 - A submission that fails moves the focus to the first field with an error.
 - A polite status region announces "Searching flights…", the number of flights
   found, or the problem.
-- The table has a caption and column headers.
+- The table has a caption and column headers, and the column sorted by
+  carries `aria-sort`.
 - Colours meet AA contrast: 4.5:1 for text, 3:1 for control borders. The lowest
   pair in use is 5.74:1 for text and 4.30:1 for a border.
 - axe runs in the tests on the form, the results and the whole page (section 7).
