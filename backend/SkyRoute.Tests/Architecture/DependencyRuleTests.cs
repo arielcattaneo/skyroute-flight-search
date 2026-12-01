@@ -1,0 +1,76 @@
+using System.Reflection;
+using SkyRoute.Application.Airports;
+using SkyRoute.Domain.Pricing;
+using InfrastructureRegistration = SkyRoute.Infrastructure.DependencyInjection;
+
+namespace SkyRoute.Tests.Architecture;
+
+/// <summary>
+/// The dependency rule, as tests: source code dependencies point inwards, from
+/// the API and the infrastructure towards the application and the domain. They
+/// read each assembly's references, which list what its compiled code actually
+/// uses, so an unused project reference does not count but a single use does.
+/// </summary>
+public sealed class DependencyRuleTests
+{
+    private static readonly Assembly Domain = typeof(OfferPrice).Assembly;
+    private static readonly Assembly Application = typeof(IAirportCatalog).Assembly;
+    private static readonly Assembly Infrastructure = typeof(InfrastructureRegistration).Assembly;
+    private static readonly Assembly Api = typeof(Program).Assembly;
+
+    private static string Name(Assembly assembly) => assembly.GetName().Name!;
+
+    private static List<string> ReferencesOf(Assembly assembly) =>
+        assembly.GetReferencedAssemblies().Select(reference => reference.Name!).ToList();
+
+    private static bool IsBaseClassLibrary(string name) =>
+        name is "System" or "mscorlib" or "netstandard" || name.StartsWith("System.", StringComparison.Ordinal);
+
+    private static bool IsAspNetCore(string name) =>
+        name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal);
+
+    [Fact]
+    public void The_domain_depends_on_nothing_but_the_base_class_library()
+    {
+        Assert.All(ReferencesOf(Domain), name =>
+            Assert.True(IsBaseClassLibrary(name), $"The domain references {name}."));
+    }
+
+    [Fact]
+    public void The_application_depends_on_the_domain_and_a_few_abstractions_only()
+    {
+        string[] allowed =
+        [
+            Name(Domain),
+            "Microsoft.Extensions.DependencyInjection.Abstractions",
+            "Microsoft.Extensions.Logging.Abstractions",
+            "Microsoft.Extensions.Options",
+        ];
+
+        Assert.All(ReferencesOf(Application), name =>
+            Assert.True(IsBaseClassLibrary(name) || allowed.Contains(name), $"The application references {name}."));
+    }
+
+    [Fact]
+    public void The_infrastructure_never_depends_on_the_api_or_aspnet_core()
+    {
+        var references = ReferencesOf(Infrastructure);
+
+        Assert.DoesNotContain(Name(Api), references);
+        Assert.DoesNotContain(references, IsAspNetCore);
+    }
+
+    [Fact]
+    public void Inner_layers_never_depend_on_outer_ones()
+    {
+        Assert.DoesNotContain(Name(Application), ReferencesOf(Domain));
+        Assert.DoesNotContain(Name(Infrastructure), ReferencesOf(Application));
+        Assert.DoesNotContain(Name(Api), ReferencesOf(Application));
+    }
+
+    [Fact]
+    public void The_infrastructure_exposes_nothing_but_its_registration()
+    {
+        Assert.Equal([typeof(InfrastructureRegistration)], Infrastructure.GetExportedTypes());
+    }
+}

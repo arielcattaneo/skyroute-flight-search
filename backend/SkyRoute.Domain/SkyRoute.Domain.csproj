@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Plain class library on purpose: no ASP.NET reference, so domain rules
-       cannot depend on HTTP and are tested without a web host. -->
+  <!-- The innermost layer: our concepts and their rules. No project references
+       and no packages, not even Microsoft.Extensions, so nothing outside the
+       base class library can leak in. DependencyRuleTests enforces it. -->
 
 </Project>

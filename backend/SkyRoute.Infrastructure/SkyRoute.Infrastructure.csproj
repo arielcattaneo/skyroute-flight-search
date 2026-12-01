@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Adapters behind the application's ports: the airline providers with their
+       simulated data and the airport catalogue. Everything is internal except
+       DependencyInjection.AddInfrastructure(), so the API can compose this
+       layer but cannot call an adapter directly. -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SkyRoute.Application\SkyRoute.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SkyRoute.Tests" />
+  </ItemGroup>
+
+</Project>

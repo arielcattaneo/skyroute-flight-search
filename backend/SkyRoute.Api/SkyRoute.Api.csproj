@@ -5,7 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SkyRoute.Domain\SkyRoute.Domain.csproj" />
+    <!-- The composition root needs Infrastructure only to call AddInfrastructure();
+         everything else in it is internal. -->
+    <ProjectReference Include="..\SkyRoute.Application\SkyRoute.Application.csproj" />
+    <ProjectReference Include="..\SkyRoute.Infrastructure\SkyRoute.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

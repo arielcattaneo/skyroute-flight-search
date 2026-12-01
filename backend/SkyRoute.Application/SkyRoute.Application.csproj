@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Use cases and the ports they need. Depends on the domain only, plus the
+       Microsoft.Extensions abstractions for logging, options and DI
+       registration. Never on Infrastructure, the API or ASP.NET Core. -->
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SkyRoute.Domain\SkyRoute.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

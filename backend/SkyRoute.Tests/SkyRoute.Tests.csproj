@@ -18,7 +18,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SkyRoute.Api\SkyRoute.Api.csproj" />
+    <ProjectReference Include="..\SkyRoute.Application\SkyRoute.Application.csproj" />
     <ProjectReference Include="..\SkyRoute.Domain\SkyRoute.Domain.csproj" />
+    <ProjectReference Include="..\SkyRoute.Infrastructure\SkyRoute.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
