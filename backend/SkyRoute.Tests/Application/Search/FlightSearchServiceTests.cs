@@ -1,0 +1,131 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using SkyRoute.Application.Providers;
+using SkyRoute.Application.Search;
+using SkyRoute.Domain.Flights;
+using SkyRoute.Infrastructure.Airports;
+using SkyRoute.Tests.TestDoubles;
+
+namespace SkyRoute.Tests.Application.Search;
+
+public sealed class FlightSearchServiceTests
+{
+    private static readonly InMemoryAirportCatalog Catalog = new();
+
+    // Noon in Buenos Aires on 1 December 2026.
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 15, 0, 0, TimeSpan.Zero);
+
+    private static readonly DateTimeOffset Tomorrow = Now.AddDays(1);
+
+    private static readonly TimeSpan ShortTimeout = TimeSpan.FromMilliseconds(200);
+
+    private static readonly FlightSearchCriteria Criteria =
+        new(Catalog.Find("EZE")!, Catalog.Find("MAD")!, new DateOnly(2026, 12, 2), 2, CabinClass.Economy);
+
+    private static FlightSearchService Service(params IFlightProvider[] providers) =>
+        new(
+            providers,
+            Options.Create(new FlightSearchOptions { ProviderTimeout = ShortTimeout }),
+            new FixedTimeProvider(Now),
+            NullLogger<FlightSearchService>.Instance);
+
+    [Fact]
+    public async Task Collects_the_offers_of_every_provider()
+    {
+        var service = Service(
+            new AnsweringProvider("Alpha", Tomorrow, Tomorrow.AddHours(3)),
+            new AnsweringProvider("Beta", Tomorrow.AddHours(1)));
+
+        var result = await service.SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.Equal(3, result.Offers.Count);
+        Assert.Equal(
+            [
+                new ProviderResult("Alpha", ProviderStatus.Succeeded, 2),
+                new ProviderResult("Beta", ProviderStatus.Succeeded, 1),
+            ],
+            result.Providers);
+    }
+
+    [Fact]
+    public async Task A_provider_that_fails_does_not_fail_the_search()
+    {
+        var service = Service(new FailingProvider("Broken"), new AnsweringProvider("Alpha", Tomorrow));
+
+        var result = await service.SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.Equal("Alpha", Assert.Single(result.Offers).Provider);
+        Assert.Contains(new ProviderResult("Broken", ProviderStatus.Failed, 0), result.Providers);
+        Assert.Contains(new ProviderResult("Alpha", ProviderStatus.Succeeded, 1), result.Providers);
+    }
+
+    [Fact]
+    public async Task A_provider_that_never_answers_times_out_even_if_it_ignores_cancellation()
+    {
+        var service = Service(new SilentProvider("Silent"), new AnsweringProvider("Alpha", Tomorrow));
+
+        var result = await service.SearchAsync(Criteria, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("Alpha", Assert.Single(result.Offers).Provider);
+        Assert.Contains(new ProviderResult("Silent", ProviderStatus.TimedOut, 0), result.Providers);
+    }
+
+    [Fact]
+    public async Task A_provider_that_times_out_is_told_to_stop()
+    {
+        var slow = new CooperativeSlowProvider("Slow");
+
+        var result = await Service(slow).SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.Equal(ProviderStatus.TimedOut, Assert.Single(result.Providers).Status);
+        await slow.Cancelled.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Every_provider_failing_still_returns_a_result()
+    {
+        var service = Service(new FailingProvider("Broken"), new SilentProvider("Silent"));
+
+        var result = await service.SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.Empty(result.Offers);
+        Assert.Equal(
+            [ProviderStatus.Failed, ProviderStatus.TimedOut],
+            result.Providers.Select(provider => provider.Status));
+    }
+
+    [Fact]
+    public async Task The_caller_cancelling_cancels_the_search()
+    {
+        using var caller = new CancellationTokenSource();
+        var search = Service(new SilentProvider("Silent")).SearchAsync(Criteria, caller.Token);
+
+        await caller.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => search);
+    }
+
+    [Fact]
+    public async Task Flights_that_have_already_departed_are_left_out()
+    {
+        var service = Service(new AnsweringProvider("Alpha", Now.AddHours(-1), Now, Now.AddMinutes(1)));
+
+        var result = await service.SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.Equal(Now.AddMinutes(1), Assert.Single(result.Offers).Departure);
+        Assert.Equal(1, Assert.Single(result.Providers).OfferCount);
+    }
+
+    [Fact]
+    public async Task Providers_are_asked_in_parallel()
+    {
+        // Three silent providers with a 200 ms deadline each: in sequence this
+        // would take at least 600 ms.
+        var service = Service(new SilentProvider("A"), new SilentProvider("B"), new SilentProvider("C"));
+        var started = TimeProvider.System.GetTimestamp();
+
+        await service.SearchAsync(Criteria, CancellationToken.None);
+
+        Assert.True(TimeProvider.System.GetElapsedTime(started) < ShortTimeout * 3);
+    }
+}
