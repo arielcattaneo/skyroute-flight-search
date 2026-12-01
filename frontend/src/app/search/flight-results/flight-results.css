@@ -1,0 +1,75 @@
+:host {
+  display: block;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.empty {
+  padding: 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  text-align: center;
+}
+
+/* Narrow screens scroll the table sideways instead of squeezing seven columns. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+caption {
+  padding: 0.5rem 0;
+  text-align: left;
+  font-weight: 600;
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.price {
+  text-align: right;
+}
+
+.total {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.label,
+.per-passenger {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.per-passenger {
+  display: block;
+}
+
+.day-offset {
+  margin-left: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: super;
+  color: var(--accent);
+}

@@ -1,0 +1,94 @@
+@let request = search();
+<!-- departureDate is a calendar date: formatted in UTC so it does not shift to the previous day west of Greenwich. -->
+@let date = request.departureDate | date: 'EEE d MMM y' : 'UTC';
+
+@if (unavailableAirlines(); as airlines) {
+  <p class="notice">{{ airlines }} did not answer, so these results may be incomplete.</p>
+}
+
+@if (offers().length === 0) {
+  <p class="empty">
+    No flights found from {{ request.origin }} to {{ request.destination }} on {{ date }}.
+  </p>
+} @else {
+  <div class="table-scroll">
+    <table>
+      <caption>
+        {{
+          request.origin
+        }}
+        <span aria-hidden="true">→</span
+        ><span class="visually-hidden"> to</span>
+        {{
+          request.destination
+        }}
+        ·
+        {{
+          date
+        }}
+        ·
+        {{
+          request.passengers
+        }}
+        {{
+          request.passengers === 1 ? 'passenger' : 'passengers'
+        }}
+        ·
+        {{
+          request.cabinClass | cabinLabel
+        }}
+        ·
+        {{
+          offers().length
+        }}
+        {{
+          offers().length === 1 ? 'flight' : 'flights'
+        }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Airline</th>
+          <th scope="col">Flight</th>
+          <th scope="col">Departs</th>
+          <th scope="col">Arrives</th>
+          <th scope="col">Duration</th>
+          <th scope="col">Cabin</th>
+          <th scope="col" class="price">Price</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (offer of offers(); track offer) {
+          @let nextDays = offer.arrivalTime | dayOffset: offer.departureTime;
+          <tr>
+            <td>{{ offer.provider }}</td>
+            <td>{{ offer.flightNumber }}</td>
+            <td>{{ offer.departureTime | localTime }}</td>
+            <td>
+              {{ offer.arrivalTime | localTime }}
+              @if (nextDays !== 0) {
+                <span class="day-offset" aria-hidden="true"
+                  >{{ nextDays > 0 ? '+' : '' }}{{ nextDays }}</span
+                >
+                <span class="visually-hidden">
+                  {{ nextDays === 1 ? 'next day' : nextDays + ' days later' }}
+                </span>
+              }
+            </td>
+            <td>{{ offer.durationMinutes | flightDuration }}</td>
+            <td>{{ offer.cabinClass | cabinLabel }}</td>
+            <td class="price">
+              <span class="total">
+                {{ offer.price.total | money: offer.price.currency }}
+                <span class="label">total</span>
+              </span>
+              <span class="per-passenger">
+                {{ offer.price.perPassenger | money: offer.price.currency }}
+                per passenger × {{ offer.price.passengers }}
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
