@@ -1,7 +1,8 @@
 # Editor configuration, see https://editorconfig.org
-# frontend/ has its own .editorconfig with root = true, which repeats the line
-# ending setting.
+# frontend/ has its own .editorconfig with root = true, which repeats both
+# settings.
 root = true
 
 [*]
+charset = utf-8
 end_of_line = lf
