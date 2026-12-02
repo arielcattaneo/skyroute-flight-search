@@ -25,6 +25,7 @@ public static class DependencyInjection
         // registered IFlightProvider and knows none of them by name.
         services.AddSingleton<IFlightProvider, GlobalAirProvider>();
         services.AddSingleton<IFlightProvider, BudgetWingsProvider>();
+        services.AddSingleton<IFlightProvider, NimbusAirProvider>();
 
         return services;
     }
