@@ -6,12 +6,9 @@ import { Observable, Subject, catchError, map, merge, of, startWith, switchMap }
 
 import { AirportResponse } from '../../api/airport.model';
 import { AirportsApi } from '../../api/airports-api';
-import {
-  FlightSearchRequest,
-  FlightSearchResponse,
-  ValidationProblem,
-} from '../../api/flight-search.model';
+import { FlightSearchRequest, FlightSearchResponse } from '../../api/flight-search.model';
 import { FlightsApi } from '../../api/flights-api';
+import { ValidationProblem, isValidationProblem } from '../../api/problem.model';
 import { Clock } from '../../core/clock';
 import { FlightResults } from '../flight-results/flight-results';
 import { DEFAULT_SORT_ORDER, SortOrder } from '../flight-sort';
@@ -161,12 +158,4 @@ function failure(request: FlightSearchRequest, error: unknown): SearchState {
     return { kind: 'invalid', request, problem: error.error };
   }
   return { kind: 'failed', request };
-}
-
-function isValidationProblem(body: unknown): body is ValidationProblem {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    typeof (body as ValidationProblem).errors === 'object'
-  );
 }

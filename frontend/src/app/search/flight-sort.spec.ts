@@ -15,6 +15,7 @@ interface OfferFigures {
 // numbers and sorting by the wrong one would show.
 function offer(figures: OfferFigures): FlightOfferResponse {
   return {
+    id: `id-${figures.flightNumber}`,
     provider: figures.provider,
     flightNumber: figures.flightNumber,
     origin: 'EZE',
@@ -29,6 +30,7 @@ function offer(figures: OfferFigures): FlightOfferResponse {
       total: figures.total,
       currency: 'USD',
     },
+    requiredDocument: 'Passport',
   };
 }
 

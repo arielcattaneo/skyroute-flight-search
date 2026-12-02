@@ -10,6 +10,13 @@ export type CabinClass = 'Economy' | 'Business' | 'FirstClass';
 /** Every cabin class, in the order the API documents them. */
 export const CABIN_CLASSES: readonly CabinClass[] = ['Economy', 'Business', 'FirstClass'];
 
+/**
+ * Mirrors `SkyRoute.Domain.Travellers.TravelDocumentType`, which travels by
+ * name: the document a route requires. The server decides it from the route;
+ * the client only displays it and checks the format that goes with it.
+ */
+export type TravelDocumentType = 'Passport' | 'NationalId';
+
 /** Mirrors `SkyRoute.Api.Contracts.FlightSearchRequest`: the query parameters of a search. */
 export interface FlightSearchRequest {
   /** IATA code of the departure airport. */
@@ -42,6 +49,8 @@ export interface PriceResponse {
 
 /** Mirrors `SkyRoute.Api.Contracts.FlightOfferResponse`: a bookable flight, priced for the passengers searched. */
 export interface FlightOfferResponse {
+  /** Identifies the flight, the same in every search. A booking names its offer with it. */
+  readonly id: string;
   /** Name of the airline provider that offers the flight. */
   readonly provider: string;
   /** Flight number, for example "GA4521". */
@@ -60,6 +69,8 @@ export interface FlightOfferResponse {
   readonly cabinClass: CabinClass;
   /** Per-passenger and total price. */
   readonly price: PriceResponse;
+  /** The document every traveller needs on this route, decided by the server. */
+  readonly requiredDocument: TravelDocumentType;
 }
 
 /** Mirrors `SkyRoute.Application.Search.ProviderStatus`, which travels by name. */
@@ -81,14 +92,4 @@ export interface FlightSearchResponse {
   readonly offers: readonly FlightOfferResponse[];
   /** One entry per airline provider, including those that failed or timed out. */
   readonly providers: readonly ProviderResultResponse[];
-}
-
-/**
- * The body of a 400 answer: ASP.NET Core's `ValidationProblemDetails`, with the
- * errors keyed by query parameter name.
- */
-export interface ValidationProblem {
-  readonly title?: string;
-  readonly status?: number;
-  readonly errors: Readonly<Record<string, readonly string[]>>;
 }

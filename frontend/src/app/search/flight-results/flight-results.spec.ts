@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { AXE_TIMEOUT, axeViolations } from '../../../testing/axe';
+import { BW4120, GA6933 } from '../../../testing/flight-offers';
 import { FlightSearchRequest, FlightSearchResponse } from '../../api/flight-search.model';
 import { FlightResults } from './flight-results';
 
@@ -15,30 +16,7 @@ const SEARCH: FlightSearchRequest = {
 // Three passengers on purpose: with one, the total and the per-passenger
 // price are the same number and a mix-up between them would go unnoticed.
 const RESPONSE: FlightSearchResponse = {
-  offers: [
-    {
-      provider: 'GlobalAir',
-      flightNumber: 'GA6933',
-      origin: 'EZE',
-      destination: 'MAD',
-      departureTime: '2026-12-15T21:30:00-03:00',
-      arrivalTime: '2026-12-16T13:50:00+01:00',
-      durationMinutes: 740,
-      cabinClass: 'Economy',
-      price: { perPassenger: 1526.63, passengers: 3, total: 4579.89, currency: 'USD' },
-    },
-    {
-      provider: 'BudgetWings',
-      flightNumber: 'BW4120',
-      origin: 'EZE',
-      destination: 'MAD',
-      departureTime: '2026-12-15T06:00:00-03:00',
-      arrivalTime: '2026-12-15T23:15:00+01:00',
-      durationMinutes: 795,
-      cabinClass: 'Economy',
-      price: { perPassenger: 434.07, passengers: 3, total: 1302.21, currency: 'USD' },
-    },
-  ],
+  offers: [GA6933, BW4120],
   providers: [
     { provider: 'GlobalAir', status: 'Succeeded', offerCount: 1 },
     { provider: 'BudgetWings', status: 'Succeeded', offerCount: 1 },

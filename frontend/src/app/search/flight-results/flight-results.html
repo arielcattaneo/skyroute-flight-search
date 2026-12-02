@@ -67,7 +67,7 @@
         </tr>
       </thead>
       <tbody>
-        @for (offer of offers(); track offer) {
+        @for (offer of offers(); track offer.id) {
           @let nextDays = offer.arrivalTime | dayOffset: offer.departureTime;
           <tr>
             <td>{{ offer.provider }}</td>

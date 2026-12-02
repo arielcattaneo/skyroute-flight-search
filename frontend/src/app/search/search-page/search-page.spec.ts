@@ -10,6 +10,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { AXE_TIMEOUT, axeViolations } from '../../../testing/axe';
+import { BW4120, GA6933 } from '../../../testing/flight-offers';
 import { AirportResponse } from '../../api/airport.model';
 import { FlightSearchResponse } from '../../api/flight-search.model';
 import { routes } from '../../app.routes';
@@ -45,19 +46,7 @@ const SEARCH_URL =
 
 // Three passengers, so the total and the per-passenger price differ.
 const RESPONSE: FlightSearchResponse = {
-  offers: [
-    {
-      provider: 'GlobalAir',
-      flightNumber: 'GA6933',
-      origin: 'EZE',
-      destination: 'MAD',
-      departureTime: '2026-12-15T21:30:00-03:00',
-      arrivalTime: '2026-12-16T13:50:00+01:00',
-      durationMinutes: 740,
-      cabinClass: 'Economy',
-      price: { perPassenger: 1526.63, passengers: 3, total: 4579.89, currency: 'USD' },
-    },
-  ],
+  offers: [GA6933],
   providers: [
     { provider: 'GlobalAir', status: 'Succeeded', offerCount: 1 },
     { provider: 'BudgetWings', status: 'Succeeded', offerCount: 0 },
@@ -66,20 +55,7 @@ const RESPONSE: FlightSearchResponse = {
 
 // A cheaper, earlier flight next to the one above, so the order shows.
 const TWO_OFFERS: FlightSearchResponse = {
-  offers: [
-    RESPONSE.offers[0],
-    {
-      provider: 'BudgetWings',
-      flightNumber: 'BW4120',
-      origin: 'EZE',
-      destination: 'MAD',
-      departureTime: '2026-12-15T06:00:00-03:00',
-      arrivalTime: '2026-12-15T23:15:00+01:00',
-      durationMinutes: 795,
-      cabinClass: 'Economy',
-      price: { perPassenger: 434.07, passengers: 3, total: 1302.21, currency: 'USD' },
-    },
-  ],
+  offers: [GA6933, BW4120],
   providers: [
     { provider: 'GlobalAir', status: 'Succeeded', offerCount: 1 },
     { provider: 'BudgetWings', status: 'Succeeded', offerCount: 1 },
