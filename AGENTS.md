@@ -10,7 +10,8 @@ providers are mocked in the backend, each with its own pricing rules.
 
 The scope is deliberately narrow: the goal is a small system that is
 **correct, explainable and easy to extend**, not a complete product. Every
-shortcut is deliberate and written down under "Known limitations" in the README.
+shortcut is deliberate and written down under "Trade-offs and known
+limitations" in the README.
 
 ## Stack
 
@@ -80,4 +81,4 @@ These are the invariants. Breaking one is a bug even if the tests pass.
 
 1. It works end to end in the running app, not only in tests.
 2. The invariants above hold.
-3. Any trade-off is in the README's "Known limitations".
+3. Any trade-off is in the README's "Trade-offs and known limitations".

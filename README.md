@@ -4,14 +4,15 @@ A full-stack slice of a flight aggregator: search flights across several airline
 providers, compare and sort the results, and book one.
 
 > **Status:** a deliberately narrow vertical slice, not a complete product. See
-> [Known limitations](#known-limitations) for what is out of scope and why.
+> [Trade-offs and known limitations](#trade-offs-and-known-limitations) for
+> what is out of scope and why.
 
 ## Table of contents
 
 - [Setup and run](#setup-and-run)
 - [Architecture decisions](#architecture-decisions)
 - [How AI tools were used](#how-ai-tools-were-used)
-- [Known limitations](#known-limitations)
+- [Trade-offs and known limitations](#trade-offs-and-known-limitations)
 
 ## Setup and run
 
@@ -201,9 +202,10 @@ The short version:
 > TODO: prose, in the author's own words. What was delegated, what was reviewed
 > and rejected, and which parts were written by hand and why.
 
-## Known limitations
+## Trade-offs and known limitations
 
-Anything left out goes here, with what would have been done instead.
+Every shortcut taken on purpose and everything left out goes here, with what
+would be done instead.
 
 - **Local development only.** The API serves plain HTTP, so nobody running it
   has to trust a development certificate. A deployment would terminate TLS at a

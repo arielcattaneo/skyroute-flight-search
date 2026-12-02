@@ -824,7 +824,8 @@ Local development:
   `proxy.conf.json` and `compose.yaml`.
 - The proxy exists in the dev server and, with Docker, in nginx (section 13).
   Neither is a deployment: there is no TLS and no production configuration.
-  That is out of scope and listed under Known limitations in the README.
+  That is out of scope and listed under Trade-offs and known limitations in
+  the README.
 - Four backend projects to read instead of one. Each has a one-line reason, and
   the architecture tests keep those reasons true.
 
