@@ -233,7 +233,10 @@ Anything left out goes here, with what would have been done instead.
   zone tests would show it.
 - **Eight airports.** The catalogue is a fixed dataset in code. A real system
   would load it from a data source: another adapter behind the same
-  `IAirportCatalog` port, with nothing else changed.
+  `IAirportCatalog` port, with nothing else changed. The API sends the whole
+  catalogue and the form lists it in full, which works for eight; with
+  thousands, the endpoint would take the text typed and return the first few
+  matches.
 - **The search form's date limits use the browser's calendar.** The server
   decides what "today" is at the origin airport, so near midnight the two can
   disagree by a day; the server's message then appears under the date. Sending
@@ -244,6 +247,12 @@ Anything left out goes here, with what would have been done instead.
   travel as one more query parameter that the search ignores. The browser can
   sort because a search returns every offer at once: with paged results, sorting
   would move to the API.
+- **Nothing is paged.** A search returns every offer at once and the page shows
+  them all, which suits two airlines with a few flights each. Paging would not
+  make a search cheaper, because every airline is asked for the whole day
+  anyway. With hundreds of offers the page would show them in parts; only an
+  answer too large to send would justify keeping searches on the server and
+  paging there (section 6 of the architecture document).
 - **Bookings live in memory.** Restarting the API loses them. A database would
   be another adapter behind `IBookingRepository`, with nothing else changed.
 - **A booking is not sent to the airline.** No seat is held and no ticket is

@@ -506,6 +506,7 @@ received and sends no request.
 
 - A search answers with every offer at once: two airlines, a few flights each.
   Nothing is paged, so the browser already holds everything any order needs.
+  Why a search is not paged, and what would change that, is further down.
 - The order is how the traveller looks at the answer, not part of the question.
   Asking the airlines again to see the same flights in another order would cost
   a round trip and, with real airlines, part of their quota.
@@ -555,6 +556,35 @@ checks that no request is sent and the URL stays the same, on top of the
 `HttpTestingController.verify()` that runs after every test. In a browser, the
 network tab shows one search request however often the order changes; no
 browser test automates that yet (section 7).
+
+*Why a search is not paged.* Paging pays off when the server can read only the
+part it returns, as a database reads one page of a table. A search cannot:
+knowing which twenty offers are the cheapest takes every airline's whole answer
+for the day, so the airlines are asked for everything whatever the page size.
+Paging a search would mean one of two things:
+
+- *Asking the airlines again for every page.* Each page would cost as much as
+  the whole search, spend the airlines' quota, and could disagree with the page
+  before it if a price changed in between.
+- *Keeping the search on the server.* The first request stores the merged
+  offers under an id for a few minutes, and later requests read pages of that
+  copy. That is state the API does not have today: a cache with an expiry,
+  shared between instances once there is more than one.
+
+At today's volume neither buys anything. If the business grows, the steps are,
+in order:
+
+1. *Hundreds of offers per search*, from more airlines or from connections. The
+   answer still arrives whole and the browser still sorts it; the page shows the
+   first rows with a "show more" button, or renders only the rows on screen.
+   The contract does not change.
+2. *An answer too large to send at once*, or airlines slow enough that the
+   traveller should see the first offers while the rest arrive. Then the search
+   becomes something the server keeps: `POST /api/searches` returns an id, and
+   `GET /api/searches/{id}/offers` takes the order and a cursor. Sorting moves
+   to the API and this section is reversed. A booking could then find its offer
+   in the stored search instead of running the search again: the option
+   section 4 turns down while the API can stay stateless.
 
 **Alternatives considered.**
 
@@ -796,6 +826,12 @@ domestic routes, short international ones (Mendoza to Santiago, 196 km) and
 long-haul ones (Buenos Aires to Madrid, 10,085 km). The catalogue belongs to the
 server: an airport's country, and so whether a route is domestic, never comes
 from the client.
+
+`GET /api/airports` sends the whole catalogue and the search form lists it in
+full, which suits eight airports. With thousands, the list would become a
+search: the endpoint would take the text typed and return the first few
+matches, and the form would suggest airports as the traveller types. Paging the
+list would not help, since nobody looks for an airport page by page.
 
 *Routes.* `Route` decides whether a route is domestic or international, and it
 is the only place that does: same country, domestic; different countries,
