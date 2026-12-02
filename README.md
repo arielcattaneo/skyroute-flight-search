@@ -15,9 +15,20 @@ providers, compare and sort the results, and book one.
 
 ## Setup and run
 
+There are three ways to run the system. They use the same ports, so run one
+at a time.
+
+| Way | Needs | Gives you |
+|---|---|---|
+| [In two terminals](#run-the-backend) | .NET SDK and Node.js | The API and the frontend. The reference way |
+| [In one command, with Aspire](#run-everything-in-one-command-with-aspire) | .NET SDK and Node.js | The same, plus a dashboard with the API's logs, metrics and traces |
+| [With Docker only](#run-everything-with-docker-only) | Docker | The same as Aspire, with nothing else installed |
+
 The commands are the same in bash, zsh and PowerShell.
 
 ### Prerequisites
+
+For the first two ways:
 
 - **.NET SDK 10**, any 10.0.x. `global.json` selects it even when a newer SDK
   is the machine default. Running `dotnet --version` from the repository root
@@ -25,6 +36,9 @@ The commands are the same in bash, zsh and PowerShell.
 - **Node.js** 20.19 or later, 22.12 or later, or 24 and later, with npm.
 - Nothing else: no global Angular CLI (the project uses its own local copy), no
   Docker, no database.
+
+For the Docker way, only **Docker** with Compose v2 (Docker Desktop, or Docker
+Engine with the Compose plugin).
 
 ### Get the code
 
@@ -88,6 +102,64 @@ The Angular dev server forwards every request under `/api` to
 `http://localhost:5080` (see `frontend/proxy.conf.json`), so the browser talks
 to a single origin and the API needs no CORS configuration.
 
+### Run everything in one command, with Aspire
+
+An Aspire AppHost starts the API and the frontend together, and a dashboard
+that shows the API's logs, metrics and traces. Install the frontend's packages
+once, as for the dev server, then start the AppHost from the repository root:
+
+```bash
+cd frontend
+npm ci
+cd ..
+dotnet run --project backend/SkyRoute.AppHost
+```
+
+The first run takes a few minutes: building the AppHost downloads Aspire's
+command-line tools (about 400 MB, kept in an `.aspire` folder in your home
+directory). Aspire also creates a development certificate on that first run
+and asks your system to trust it, although nothing here uses HTTPS; if the
+certificate cannot be trusted, Aspire prints a warning and carries on.
+
+When everything is up, the console prints the dashboard's address with a
+login token, `http://localhost:18888/login?t=...`; open that link. The
+application is at <http://localhost:4200> and the API at
+<http://localhost:5080>, as before.
+
+To see the airlines being asked side by side, search for a flight, then open
+**Traces** in the dashboard and pick the `GET api/flights/search` trace: under
+"search flights" there is one span per airline, starting at the same moment.
+**Structured logs** shows each search and each booking; no name, document
+number or email address is ever logged.
+
+Stop everything with Ctrl+C.
+
+### Run everything with Docker only
+
+From the repository root:
+
+```bash
+docker compose up --build
+```
+
+The first run builds two images and downloads their base images, which takes
+a few minutes. Then:
+
+- the application is at <http://localhost:4200>;
+- the API is at <http://localhost:5080>, so the endpoints listed above work
+  as written;
+- the Aspire dashboard is at <http://localhost:18888>, without a login.
+
+The frontend is the production build, served by nginx, which forwards `/api`
+to the API, so the browser still talks to a single origin. Every port is bound
+to `localhost` only.
+
+Stop with Ctrl+C, then remove the containers with:
+
+```bash
+docker compose down
+```
+
 ### Tests
 
 Backend, from the repository root:
@@ -109,12 +181,13 @@ change.
 
 | What | URL | Set in |
 |---|---|---|
-| API | `http://localhost:5080` | `backend/SkyRoute.Api/Properties/launchSettings.json` |
-| Frontend | `http://localhost:4200` | Angular dev server default |
-| Proxy target | `http://localhost:5080` | `frontend/proxy.conf.json` |
+| API | `http://localhost:5080` | `backend/SkyRoute.Api/Properties/launchSettings.json`; `compose.yaml` with Docker |
+| Frontend | `http://localhost:4200` | Angular dev server default; `compose.yaml` with Docker |
+| Proxy target | `http://localhost:5080` | `frontend/proxy.conf.json`; with Docker, nginx forwards to the API container instead (`frontend/nginx.conf`) |
+| Aspire dashboard | `http://localhost:18888` | `backend/SkyRoute.AppHost/Properties/launchSettings.json`; `compose.yaml` with Docker |
 
-If port 5080 is already in use, change it in both `launchSettings.json` and
-`proxy.conf.json`.
+If port 5080 is already in use, change it in `launchSettings.json` and
+`proxy.conf.json`, and in `compose.yaml` for Docker.
 
 ## Architecture decisions
 
@@ -135,10 +208,10 @@ Anything left out goes here, with what would have been done instead.
 - **Local development only.** The API serves plain HTTP, so nobody running it
   has to trust a development certificate. A deployment would terminate TLS at a
   reverse proxy or enable HTTPS in Kestrel.
-- **The `/api` proxy exists only in the Angular dev server.** There is no
-  production hosting setup: a deployment would serve the built frontend and the
-  API from one origin, through a reverse proxy or by having the API serve the
-  static files.
+- **No production hosting setup.** The `/api` proxy lives in the Angular dev
+  server and, with Docker, in nginx, so the browser always sees one origin.
+  Neither is a deployment: there is no TLS and no production configuration,
+  and the Docker setup runs the API in Development.
 - **The airlines are simulations.** GlobalAir and BudgetWings generate their
   flights in memory from invented formulas: timetables, fares, cabin multipliers
   and speeds (see section 10 of the architecture document). The results are
