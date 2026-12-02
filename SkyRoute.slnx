@@ -4,6 +4,7 @@
     <Project Path="backend/SkyRoute.Application/SkyRoute.Application.csproj" />
     <Project Path="backend/SkyRoute.Domain/SkyRoute.Domain.csproj" />
     <Project Path="backend/SkyRoute.Infrastructure/SkyRoute.Infrastructure.csproj" />
+    <Project Path="backend/SkyRoute.ServiceDefaults/SkyRoute.ServiceDefaults.csproj" />
     <Project Path="backend/SkyRoute.Tests/SkyRoute.Tests.csproj" />
   </Folder>
 </Solution>

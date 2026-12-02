@@ -3,10 +3,17 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using SkyRoute.Api.OpenApi;
 using SkyRoute.Api.Validation;
 using SkyRoute.Application;
+using SkyRoute.Application.Diagnostics;
 using SkyRoute.Application.Search;
 using SkyRoute.Infrastructure;
+using SkyRoute.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// OpenTelemetry logs, metrics and traces, including the use cases' own spans,
+// and the health checks. Telemetry is exported only when an OTLP endpoint is
+// configured (the Aspire AppHost and Docker Compose set one).
+builder.AddServiceDefaults(SkyRouteTelemetry.SourceName);
 
 // Enums travel as their names ("Economy", "TimedOut"), not as numbers. MVC
 // serialises responses with its own JSON options, and the OpenAPI document is
@@ -50,5 +57,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapDefaultEndpoints();
 
 app.Run();

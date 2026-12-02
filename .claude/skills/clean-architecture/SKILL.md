@@ -41,6 +41,12 @@ machinery. Every rule below is enforced, either by the compiler or by
 | `SkyRoute.Infrastructure` | Adapters that implement the ports: airline providers with their simulated data, the airport catalogue, the in-memory booking store | Application and Domain; the DI abstractions | Api, ASP.NET Core |
 | `SkyRoute.Api` | Controllers, request and response contracts, request validation, OpenAPI, configuration, the composition root (`Program.cs`) | Everything | Nothing is forbidden, but controllers use only Application and Domain types |
 
+Outside the four layers, one hosting project:
+
+| Project | Holds | May depend on | Must never depend on |
+|---|---|---|---|
+| `SkyRoute.ServiceDefaults` | OpenTelemetry (logs, metrics, traces, the OTLP exporter) and the health checks, from Aspire's service defaults template | ASP.NET Core, the OpenTelemetry packages | Any SkyRoute project: it stays generic, and only the Api references it |
+
 **Infrastructure is sealed.** Everything in it is `internal` except
 `DependencyInjection.AddInfrastructure()`. The Api can compose it but cannot
 call an adapter directly, so the only way to reach an airline is through a
@@ -83,6 +89,14 @@ Specific decisions, so nobody has to re-derive them:
   controller turns each answer into its status code. The use case and the
   domain still guard their rules with exceptions, which fire only when a
   caller skipped a check.
+- **Tracing uses the base class library.** A use case that records spans
+  takes them from `SkyRouteTelemetry.Source` (Application), an
+  `ActivitySource`, which needs no package. The Api subscribes to it by name
+  through `AddServiceDefaults(SkyRouteTelemetry.SourceName)`; whether anything
+  listens, and where spans go, is the host's decision.
+- **Logs never carry personal data.** Names, document numbers and email
+  addresses stay out of every log entry, at every level. Log the booking
+  reference, the offer and the flight instead.
 - **`TimeProvider`** is the clock everywhere. It is part of the base class
   library, so every layer may take it; the Api registers `TimeProvider.System`
   and tests replace it.
@@ -149,7 +163,9 @@ Infrastructure. A database later is another adapter behind the same port.
 **Adding a NuGet package**
 
 Domain gets none. Application gets abstractions only. ASP.NET Core belongs in
-the Api alone. Anything else is a decision for `docs/architecture.md`.
+the Api (and in ServiceDefaults, which only the Api references). OpenTelemetry
+belongs in ServiceDefaults alone. Anything else is a decision for
+`docs/architecture.md`.
 
 ## How it is enforced
 
@@ -161,7 +177,9 @@ compiled code actually uses, and fails when:
 - Infrastructure references the Api or ASP.NET Core;
 - Infrastructure exposes any public type other than its `DependencyInjection`
   class;
-- an `IFlightProvider` implementation lives outside Infrastructure.
+- an `IFlightProvider` implementation lives outside Infrastructure;
+- Infrastructure references OpenTelemetry or ServiceDefaults;
+- ServiceDefaults references any SkyRoute project.
 
 Run `dotnet test` after every backend change. If this skill and those tests
 disagree, the tests are right: fix the skill in the same change.

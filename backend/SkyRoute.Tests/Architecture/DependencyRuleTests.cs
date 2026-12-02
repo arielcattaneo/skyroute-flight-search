@@ -2,6 +2,7 @@ using System.Reflection;
 using SkyRoute.Application.Airports;
 using SkyRoute.Application.Providers;
 using SkyRoute.Domain.Pricing;
+using SkyRoute.ServiceDefaults;
 using InfrastructureRegistration = SkyRoute.Infrastructure.DependencyInjection;
 
 namespace SkyRoute.Tests.Architecture;
@@ -18,6 +19,7 @@ public sealed class DependencyRuleTests
     private static readonly Assembly Application = typeof(IAirportCatalog).Assembly;
     private static readonly Assembly Infrastructure = typeof(InfrastructureRegistration).Assembly;
     private static readonly Assembly Api = typeof(Program).Assembly;
+    private static readonly Assembly ServiceDefaults = typeof(ServiceDefaultsExtensions).Assembly;
 
     private static string Name(Assembly assembly) => assembly.GetName().Name!;
 
@@ -29,6 +31,12 @@ public sealed class DependencyRuleTests
 
     private static bool IsAspNetCore(string name) =>
         name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal);
+
+    private static bool IsOpenTelemetry(string name) =>
+        name.StartsWith("OpenTelemetry", StringComparison.Ordinal);
+
+    private static bool IsSkyRoute(string name) =>
+        name.StartsWith("SkyRoute.", StringComparison.Ordinal);
 
     [Fact]
     public void The_domain_depends_on_nothing_but_the_base_class_library()
@@ -67,6 +75,25 @@ public sealed class DependencyRuleTests
         Assert.DoesNotContain(Name(Application), ReferencesOf(Domain));
         Assert.DoesNotContain(Name(Infrastructure), ReferencesOf(Application));
         Assert.DoesNotContain(Name(Api), ReferencesOf(Application));
+    }
+
+    [Fact]
+    public void Telemetry_packages_stay_out_of_the_layers()
+    {
+        // The domain and the application are already held to short lists of
+        // what they may reference. The infrastructure has no such list, so it
+        // is checked here: telemetry is the host's business, reached through
+        // the service defaults from the API alone.
+        var references = ReferencesOf(Infrastructure);
+
+        Assert.DoesNotContain(references, IsOpenTelemetry);
+        Assert.DoesNotContain(Name(ServiceDefaults), references);
+    }
+
+    [Fact]
+    public void The_service_defaults_know_no_skyroute_project()
+    {
+        Assert.DoesNotContain(ReferencesOf(ServiceDefaults), IsSkyRoute);
     }
 
     [Fact]

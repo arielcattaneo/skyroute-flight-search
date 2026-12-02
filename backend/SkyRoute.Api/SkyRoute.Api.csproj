@@ -15,6 +15,8 @@
          everything else in it is internal. -->
     <ProjectReference Include="..\SkyRoute.Application\SkyRoute.Application.csproj" />
     <ProjectReference Include="..\SkyRoute.Infrastructure\SkyRoute.Infrastructure.csproj" />
+    <!-- OpenTelemetry and health checks, outside the four layers. -->
+    <ProjectReference Include="..\SkyRoute.ServiceDefaults\SkyRoute.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>
