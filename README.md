@@ -214,6 +214,19 @@ would be done instead.
   server and, with Docker, in nginx, so the browser always sees one origin.
   Neither is a deployment: there is no TLS and no production configuration,
   and the Docker setup runs the API in Development.
+- **Telemetry stays in a dashboard's memory.** With Aspire or Docker, the
+  API's logs, metrics and traces go to the Aspire dashboard, which keeps them
+  in memory: restarting it loses them, and nothing is sent anywhere else. The
+  Docker dashboard asks for no login, which is acceptable only because its
+  port is bound to `localhost`. A deployment would send the same telemetry to
+  a real backend over OTLP (section 14 of the architecture document).
+- **The Aspire way has a heavy first run.** Building the AppHost downloads
+  Aspire's command-line tools, about 400 MB, which is why the AppHost stays
+  out of the solution and `dotnet build` never pays for it. On a machine with
+  no trusted development certificate, Aspire also creates one and asks the
+  system to trust it, although everything here is plain HTTP; Aspire 17 has
+  no switch that skips this when started with `dotnet run`, and where the
+  trust fails it warns and carries on. The other two ways need neither.
 - **The airlines are simulations.** GlobalAir and BudgetWings generate their
   flights in memory from invented formulas: timetables, fares, cabin multipliers
   and speeds (see section 10 of the architecture document). The results are
@@ -282,6 +295,12 @@ would be done instead.
   shows the server's message with both totals and fetches the offer again, and
   the passenger details typed so far are lost. The simulated airlines never
   change a price, so this path was kept to the minimum.
+- **No browser tests.** The frontend's tests render components in a simulated
+  DOM, and the API tests run the API in memory. What only a real browser
+  shows was checked by hand: the network panel staying quiet while the results
+  are re-sorted, the document label changing with the route, the colour
+  contrast. A few end-to-end tests, with Playwright for example, would cover
+  those first (section 7 of the architecture document).
 - **The frontend's API types are written by hand.** Each one names the C# record
   it mirrors. With a larger contract, they would be generated from the OpenAPI
   document so a renamed field fails the build.
