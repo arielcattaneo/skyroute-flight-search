@@ -21,7 +21,7 @@ import {
 import { AirportResponse } from '../../api/airport.model';
 import { CABIN_CLASSES, CabinClass, FlightSearchRequest } from '../../api/flight-search.model';
 import { Clock } from '../../core/clock';
-import { CabinLabelPipe } from '../flight-format';
+import { CabinLabelPipe } from '../../shared/flight-format';
 import {
   MAX_DAYS_AHEAD,
   MAX_PASSENGERS,

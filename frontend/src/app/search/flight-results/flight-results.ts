@@ -3,7 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, input, model } from '@ang
 
 import { FlightSearchRequest, FlightSearchResponse } from '../../api/flight-search.model';
 import { MoneyPipe } from '../../shared/money-pipe';
-import { CabinLabelPipe, DayOffsetPipe, FlightDurationPipe, LocalTimePipe } from '../flight-format';
+import {
+  CabinLabelPipe,
+  DayOffsetPipe,
+  FlightDurationPipe,
+  LocalTimePipe,
+} from '../../shared/flight-format';
 import {
   DEFAULT_SORT_ORDER,
   SORT_ORDERS,
