@@ -1261,3 +1261,46 @@ once the API is up.
 - Telemetry lives in the dashboard's memory: restarting it loses everything.
 - Three ways to run are three to keep working. The README describes each,
   and the two-terminal way stays the reference.
+
+---
+
+## 14. How this would scale
+
+**Decision.** None of the steps below is built. The change this system
+expects most is more airlines, and that one already costs a class and a line
+(section 1). Every other step waits for a sign that it is needed, and each one
+is an addition behind a seam that already exists, so taking it undoes nothing.
+In the order they would most likely come:
+
+1. **Real airline integrations.** *Trigger: the first real airline.* Its
+   provider class calls the airline's API and carries its own resilience:
+   timeout, retries, circuit breaker, for example through the HTTP resilience
+   handler that the service defaults template provides and that is left out
+   today (section 13). The search service already isolates a provider that
+   fails or is slow (section 1), so nothing outside the class changes.
+2. **A database for bookings.** *Trigger: bookings must survive a restart.*
+   PostgreSQL behind `IBookingRepository`: one adapter in Infrastructure and
+   its registration. The use case and the domain stay as they are.
+3. **More instances of the API.** *Trigger: more traffic than one process
+   serves.* Once bookings are in the database, the API keeps nothing between
+   requests, so copies of it run side by side behind a load balancer. A
+   booking finds its offer by running the search again rather than reading it
+   from memory (section 4), which is what allows this.
+4. **Telemetry sent to a real backend.** *Trigger: the first deployment.* The
+   spans and logs already exist. `OTEL_EXPORTER_OTLP_ENDPOINT` points at a
+   collector instead of the dashboard, whose memory holds them today.
+5. **Paged or streamed results.** *Trigger: hundreds of offers per search.*
+   Section 6 describes the two steps and what would justify each.
+6. **A gateway.** *Trigger: a second backend service.* YARP, a reverse proxy
+   library for ASP.NET Core, in front of both. The frontend only knows the
+   relative `/api`, so it does not change.
+7. **Separate services.** *Trigger: teams that need to deploy apart, or parts
+   with very different load.* Not before: a service per airline would turn
+   the cheapest change in this system, adding an airline, into a new service,
+   a contract, a gateway route and a deployment.
+
+**Why none of it is built.** Each step costs something from the day it is
+added: a dependency to keep current, a process or a container to run, more to
+read. Until its trigger, it buys nothing. Only the seams that make each step
+an addition are paid for today: the provider port, the booking repository
+port, the relative `/api` and the service defaults.
