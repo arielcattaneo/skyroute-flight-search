@@ -179,8 +179,10 @@ Anything left out goes here, with what would have been done instead.
 - **No payment and no confirmation email.**
 - **Anyone who knows a booking reference can read the booking**, travellers'
   names and document numbers included. There is no authentication and no limit
-  on guesses; a real system would ask for something else the traveller knows,
-  such as the surname, and limit attempts.
+  on guesses. Masking the numbers on the page alone would change nothing, since
+  the API returns them; a real system would fix it on the server, asking for
+  something else the traveller knows, such as the surname, limiting attempts,
+  and returning document numbers masked.
 - **The document formats are simplifications** (section 5 of the architecture
   document). A passport number is 6 to 9 letters or digits with at least one
   letter, so all-digit passport numbers, which some countries issue, are
