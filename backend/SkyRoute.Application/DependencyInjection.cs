@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using SkyRoute.Application.Bookings;
 using SkyRoute.Application.Search;
 
 namespace SkyRoute.Application;
@@ -13,6 +14,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddSingleton<FlightSearchService>();
+        services.AddSingleton<BookingService>();
 
         return services;
     }
