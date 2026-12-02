@@ -32,6 +32,30 @@ Nothing else changes: not the search service, the controller, the contracts or
 the frontend. No code outside a provider's own class compares a provider's name
 or type.
 
+**Proven on a branch.** `spike/third-provider` adds a third airline, NimbusAir,
+and is never merged: it exists to show that the steps above are all there is.
+Its pricing rule differs from both airlines here: the base fare plus a fixed
+fee per passenger, USD 9.00 on a domestic route and USD 24.00 on an
+international one, so it also shows that a rule can read the route without any
+change to the port. `git diff --stat main...spike/third-provider` gives:
+
+```
+ .../SkyRoute.Infrastructure/DependencyInjection.cs |  1 +
+ .../Providers/NimbusAirProvider.cs                 | 92 ++++++++++++++++++++++
+ .../Providers/NimbusAirProviderTests.cs            | 69 ++++++++++++++++
+ 3 files changed, 162 insertions(+)
+```
+
+Two new files and one added line. On that branch NimbusAir's flights come back
+in every search, sort with the others and can be booked, and the search trace
+(section 13) shows a third provider span. The first attempt found one thing to
+fix: an API test listed exactly the two airlines and their offer counts, so
+registering a third failed it. The test now takes the airlines from the
+registrations and checks what the endpoint owns, one outcome per registered
+airline; each airline's own tests pin its timetable. The branch leaves the
+documentation alone: onboarding a real airline would also add its rule to the
+table in section 2 and its figures to section 10.
+
 **Providers are treated as remote calls.** Both airlines are in-memory
 simulations, but the seam is shaped for real ones. The search is async and
 cancellable, and `FlightSearchService`:
@@ -573,7 +597,7 @@ risk is, and where tests are cheap.
 | Telemetry | `FlightSearchServiceTests`, `BookingEndpointTests`, `HealthEndpointTests` | A span per provider call under the search span, with its provider, status and offer count, marked as an error when it failed or timed out, with the exception recorded; the search logged word for word; a booking logged by its reference with no name, document number or email in any entry, the application's own logs captured at every level; refused bookings logged with the reason; `/health` and `/alive` in Development only |
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes, and the document each requires; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
 | Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects, and the place of the service defaults beside them (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
-| API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
+| API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; one outcome per registered airline, with the offers it returned, whatever airlines are registered; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
 | Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; each row links to the booking page with the search and the offer id, and the link opens it; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
 | Booking screens | `booking-page.spec`, `booking-form.spec`, `flight-summary.spec`, `booking-confirmation-page.spec` | The offer found again from the URL by its id, or a flight no longer available; the total as the headline, and a total shown as sent even when it is not the per-passenger price times the passengers, so nothing is computed; one block per passenger; the document label and its check switching together with the required document, a number valid for one rejected for the other; the exact request, sent once however often the button is pressed; a server error on a traveller's field under that field, other errors listed apart; both 409s; landing on the confirmation, which reads the booking and never books; no axe violations |
 | Display and URL rules | `flight-format.spec`, `flight-sort.spec`, `money-pipe.spec`, `search-criteria.spec`, `travel-document.spec`, `booking-request.spec`, `booking-url.spec`, `clock.spec`, `flights-api.spec`, `bookings-api.spec` | Local times and dates read from the offset, whatever the machine's zone; the document formats on the server's cases; the total sent as `expectedTotal`, and error keys as the server writes them; the booking URL's round trip; each order with its tie-breaks, "highest first" reversing only the price, departures compared as instants when the offsets differ, the offers received left untouched; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
