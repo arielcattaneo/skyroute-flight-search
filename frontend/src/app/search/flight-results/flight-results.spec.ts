@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { AXE_TIMEOUT, axeViolations } from '../../../testing/axe';
 import { BW4120, GA6933 } from '../../../testing/flight-offers';
@@ -26,6 +27,9 @@ const RESPONSE: FlightSearchResponse = {
 describe('FlightResults', () => {
   let fixture: ComponentFixture<FlightResults>;
   let element: HTMLElement;
+
+  // The rows link to the booking page.
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
 
   async function render(response: FlightSearchResponse, search = SEARCH): Promise<void> {
     fixture = TestBed.createComponent(FlightResults);
@@ -76,7 +80,7 @@ describe('FlightResults', () => {
     return element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
 
-  it('shows the seven columns', async () => {
+  it('shows the seven columns, and a column to book', async () => {
     await render(RESPONSE);
 
     const headers = [...element.querySelectorAll('th')].map((th) => th.textContent?.trim());
@@ -88,6 +92,7 @@ describe('FlightResults', () => {
       'Duration',
       'Cabin',
       'Price',
+      'Booking',
     ]);
     expect(cells('GA6933').slice(0, 6)).toEqual([
       'GlobalAir',
@@ -109,6 +114,16 @@ describe('FlightResults', () => {
     expect(price.querySelector('.per-passenger')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'USD 1,526.63 per passenger × 3',
     );
+  });
+
+  it('links each offer to its booking page, with the search and the offer id', async () => {
+    await render(RESPONSE);
+
+    const link = row('GA6933').querySelector<HTMLAnchorElement>('td.action a')!;
+    expect(link.getAttribute('href')).toBe(
+      '/booking?origin=EZE&destination=MAD&departureDate=2026-12-15&passengers=3&cabinClass=Economy&offer=8fda0d66a43e3db0',
+    );
+    expect(link.textContent!.replace(/\s+/g, ' ').trim()).toBe('Select GlobalAir GA6933');
   });
 
   it('keeps each time in its own airport, with no next-day mark on a same-day arrival', async () => {

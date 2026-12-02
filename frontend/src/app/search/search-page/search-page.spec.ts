@@ -14,6 +14,7 @@ import { BW4120, GA6933 } from '../../../testing/flight-offers';
 import { AirportResponse } from '../../api/airport.model';
 import { FlightSearchResponse } from '../../api/flight-search.model';
 import { routes } from '../../app.routes';
+import { BookingPage } from '../../booking/booking-page/booking-page';
 import { Clock } from '../../core/clock';
 import { SearchPage } from './search-page';
 
@@ -232,6 +233,23 @@ describe('SearchPage', () => {
 
     expect(flightNumbers()).toEqual(['GA6933', 'BW4120']);
     expect(page().querySelector<HTMLSelectElement>('#sort-order')!.value).toBe('price-descending');
+  });
+
+  it('opens the booking page for the offer the traveller selects', async () => {
+    await open(SEARCH_URL);
+    await answer(searchRequests()[0], TWO_OFFERS);
+
+    page().querySelector<HTMLAnchorElement>('tbody tr:last-child td.action a')!.click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe(
+      '/booking?origin=EZE&destination=MAD&departureDate=2026-12-15&passengers=3&cabinClass=Economy&offer=8fda0d66a43e3db0',
+    );
+    expect(harness.routeDebugElement!.componentInstance).toBeInstanceOf(BookingPage);
+    // The booking page finds the offer by running the same search again.
+    const [again] = searchRequests();
+    expect(again.request.params.get('origin')).toBe('EZE');
+    again.flush(TWO_OFFERS);
   });
 
   it('says clearly when there are no flights', async () => {

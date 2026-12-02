@@ -64,6 +64,7 @@
           <th scope="col" [attr.aria-sort]="columnSorts().duration">Duration</th>
           <th scope="col">Cabin</th>
           <th scope="col" class="price" [attr.aria-sort]="columnSorts().price">Price</th>
+          <th scope="col"><span class="visually-hidden">Booking</span></th>
         </tr>
       </thead>
       <tbody>
@@ -95,6 +96,13 @@
                 {{ offer.price.perPassenger | money: offer.price.currency }}
                 per passenger × {{ offer.price.passengers }}
               </span>
+            </td>
+            <td class="action">
+              <a [routerLink]="['/booking']" [queryParams]="bookingParams(offer)"
+                >Select<span class="visually-hidden">
+                  {{ offer.provider }} {{ offer.flightNumber }}</span
+                ></a
+              >
             </td>
           </tr>
         }

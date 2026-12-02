@@ -95,3 +95,23 @@ th {
   vertical-align: super;
   color: var(--accent);
 }
+
+/* A link styled as a button: it opens the booking page, a new URL. */
+.action {
+  text-align: right;
+}
+
+.action a {
+  display: inline-block;
+  padding: 0.4rem 0.9rem;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.action a:hover {
+  text-decoration: underline;
+}
