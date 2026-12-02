@@ -1,0 +1,53 @@
+:host {
+  display: block;
+}
+
+h2 {
+  margin: 0 0 0.25rem;
+}
+
+/* The reference is what the traveller will quote: the largest thing on the page. */
+.reference {
+  margin: 0 0 1rem;
+  font-size: 1.125rem;
+}
+
+.reference strong {
+  font-size: 1.75rem;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+}
+
+h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.travellers {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.travellers li {
+  padding: 0.15rem 0;
+}
+
+.document {
+  margin-left: 0.75rem;
+  color: var(--text-muted);
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.55rem 1rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+}

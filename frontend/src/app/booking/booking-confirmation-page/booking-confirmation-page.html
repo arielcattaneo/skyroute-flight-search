@@ -1,0 +1,44 @@
+<p class="visually-hidden" role="status">{{ announcement() }}</p>
+
+@let current = state();
+@switch (current.kind) {
+  @case ('loading') {
+    <p class="message loading">Loading the booking…</p>
+  }
+  @case ('loaded') {
+    @let booking = current.booking;
+    <section aria-labelledby="confirmation-heading">
+      <h2 id="confirmation-heading">Booking confirmed</h2>
+      <p class="reference">
+        Your booking reference is <strong>{{ booking.reference }}</strong>
+      </p>
+
+      <app-flight-summary [offer]="booking.offer" />
+
+      <h3>Travellers</h3>
+      <ol class="travellers">
+        @for (traveller of booking.travellers; track $index) {
+          <li>
+            <span class="name">{{ traveller.fullName }}</span><span class="visually-hidden"
+              >,
+            </span>
+            <span class="document"
+              >{{ documentLabel(traveller.documentType) }} {{ traveller.documentNumber }}</span
+            >
+          </li>
+        }
+      </ol>
+
+      <p>Contact email: {{ booking.contactEmail }}</p>
+      <p><a routerLink="/">Search more flights</a></p>
+    </section>
+  }
+  @case ('notFound') {
+    <p class="message problem">No booking has the reference {{ current.reference }}.</p>
+    <p><a routerLink="/">Search flights</a></p>
+  }
+  @case ('failed') {
+    <p class="message problem">The booking could not be loaded.</p>
+    <button type="button" (click)="retry()">Try again</button>
+  }
+}

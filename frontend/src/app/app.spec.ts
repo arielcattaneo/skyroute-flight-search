@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from './app.routes';
 import { App } from './app';
+import { BookingConfirmationPage } from './booking/booking-confirmation-page/booking-confirmation-page';
 import { SearchPage } from './search/search-page/search-page';
 
 describe('App', () => {
@@ -32,5 +33,14 @@ describe('App', () => {
     expect(await harness.navigateByUrl('/', SearchPage)).toBeInstanceOf(SearchPage);
     expect(await harness.navigateByUrl('/nowhere', SearchPage)).toBeInstanceOf(SearchPage);
     TestBed.inject(HttpTestingController).match('/api/airports');
+  });
+
+  it('opens a booking confirmation from its reference', async () => {
+    const harness = await RouterTestingHarness.create();
+
+    expect(await harness.navigateByUrl('/bookings/K7M2QP', BookingConfirmationPage)).toBeInstanceOf(
+      BookingConfirmationPage,
+    );
+    TestBed.inject(HttpTestingController).match('/api/bookings/K7M2QP');
   });
 });
