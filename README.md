@@ -234,8 +234,58 @@ step, is in
 
 ## How AI tools were used
 
-> TODO: prose, in the author's own words. What was delegated, what was reviewed
-> and rejected, and which parts were written by hand and why.
+I built this with Claude Code as the coding agent, and I wrote no code by hand.
+My part was to decide, to set the rules, and to review. The rules the agent
+works under are versioned, so anyone can read them: [AGENTS.md](AGENTS.md) and
+the [clean-architecture skill](.claude/skills/clean-architecture/SKILL.md).
+Both are written for any agent, not for one tool.
+
+**Every step started with a plan, not with code.** The agent proposed a design,
+with the options it saw, what each one costs and its recommendation, and then
+waited. The decisions were mine, and some went against its first proposal.
+After reading the first version of the backend in the IDE I did not like how it
+was organised, and asked for a light clean architecture: the four projects it
+has now, with the dependency rule between them, and no mediator, CQRS,
+AutoMapper or generic repositories. I decided that an airline's pricing rule
+lives in that airline's adapter, because a price is the airline's business. It also went the other way. At the start I wanted
+microservices, a gateway and a database. The agent argued that the growth this
+system expects is more airlines, which is a code extension point, and that
+services would make adding one harder. We went through it item by item and I
+kept the design small; section 14 of the architecture document is what remains
+of that conversation.
+
+**How I reviewed.** I read every change before it was committed and used the
+running application, not only the tests. Expected prices were worked out by
+hand in the plan, before the code computed them. A test that passed on its first run proved nothing
+until I had seen it fail: for each one I asked for a deliberate break, such as
+removing a check, reversing a sort or putting a type in the wrong layer, and
+kept the test only once it went red.
+
+**Using it myself found what the tests did not.** Trying the search screen on
+my own, the airport names did not fit in their fields, so each field now takes
+the width its content needs. Choosing the same airport as origin and
+destination was answered with an error after the fact; now each list leaves out
+the airport chosen in the other, so the mistake cannot be made. The server
+still rejects such a search.
+
+**What the agent got wrong, and how it was caught:**
+
+- *Validation that passed its tests and still answered badly.* An invalid cabin
+  class got two messages that contradict each other, "not valid" and "not
+  provided". The test only checked that an error existed under the right key.
+  Calling the running API showed it, and the test now demands exactly one
+  message.
+- *A price format that was right in the plan and wrong on screen.* The plan said
+  Angular's currency pipe would print "USD 4,579.89"; in English it prints
+  "USD4,579.89". A test asserting the exact string caught it, and formatting
+  money became one function.
+- *A test double with a race, green for two phases.* A deliberately slow fake
+  airline reported its cancellation through a registration it could dispose too
+  early. The test failed only under load, once more tests ran in parallel. It
+  was reproduced on purpose and fixed, not dismissed as noise.
+
+None of these was caught by trusting a green test. They were caught by using
+the running system and by asserting exactly what a person would see.
 
 ## Trade-offs and known limitations
 
