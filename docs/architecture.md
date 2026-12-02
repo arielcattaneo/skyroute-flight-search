@@ -5,6 +5,23 @@ costs. Written as the code is built, not afterwards.
 
 Each section should make sense on its own, without reading the code first.
 
+## Table of contents
+
+1. [Provider abstraction: how a new airline is onboarded](#1-provider-abstraction-how-a-new-airline-is-onboarded)
+2. [Where pricing lives, and how money is rounded](#2-where-pricing-lives-and-how-money-is-rounded)
+3. [Per-passenger price versus total price](#3-per-passenger-price-versus-total-price)
+4. [API contract](#4-api-contract)
+5. [Document type by route: a domain rule that changes the UI](#5-document-type-by-route-a-domain-rule-that-changes-the-ui)
+6. [Why sorting happens in the browser](#6-why-sorting-happens-in-the-browser)
+7. [What is tested, and what is not](#7-what-is-tested-and-what-is-not)
+8. [Runtime versions](#8-runtime-versions)
+9. [Solution layout and local development](#9-solution-layout-and-local-development)
+10. [Airports, routes, time zones and simulated data](#10-airports-routes-time-zones-and-simulated-data)
+11. [The search screen](#11-the-search-screen)
+12. [The booking screen](#12-the-booking-screen)
+13. [Observability, and three ways to run the system](#13-observability-and-three-ways-to-run-the-system)
+14. [How this would scale](#14-how-this-would-scale)
+
 ---
 
 ## 1. Provider abstraction: how a new airline is onboarded
