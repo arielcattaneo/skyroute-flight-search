@@ -22,9 +22,27 @@ public sealed class FlightSearchRequestValidator(IAirportCatalog airports, TimeP
     public bool TryCreateCriteria(
         FlightSearchRequest request,
         ModelStateDictionary errors,
+        [NotNullWhen(true)] out FlightSearchCriteria? criteria) =>
+        TryCreateCriteria(request, errors, keyPrefix: string.Empty, out criteria);
+
+    /// <summary>
+    /// Turns a well-formed request into search criteria, or records why it
+    /// cannot, keyed by field name under <paramref name="keyPrefix"/>: with
+    /// "search", the origin's errors go under "search.origin".
+    /// </summary>
+    /// <returns><see langword="true"/> when <paramref name="criteria"/> was created.</returns>
+    public bool TryCreateCriteria(
+        FlightSearchRequest request,
+        ModelStateDictionary errors,
+        string keyPrefix,
         [NotNullWhen(true)] out FlightSearchCriteria? criteria)
     {
         criteria = null;
+
+        // Errors recorded before this call, for other parts of a larger
+        // request, are not this search's errors.
+        var errorsBefore = errors.ErrorCount;
+        string Key(string field) => ModelNames.CreatePropertyModelName(keyPrefix, field);
 
         // Model binding and data annotations run first and reject a request
         // with a missing or malformed value, so every value is present here.
@@ -43,17 +61,17 @@ public sealed class FlightSearchRequestValidator(IAirportCatalog airports, TimeP
         var origin = airports.Find(originCode);
         if (origin is null)
         {
-            errors.AddModelError("origin", $"'{originCode}' is not an airport code this service knows.");
+            errors.AddModelError(Key("origin"), $"'{originCode}' is not an airport code this service knows.");
         }
 
         var destination = airports.Find(destinationCode);
         if (destination is null)
         {
-            errors.AddModelError("destination", $"'{destinationCode}' is not an airport code this service knows.");
+            errors.AddModelError(Key("destination"), $"'{destinationCode}' is not an airport code this service knows.");
         }
         else if (destination == origin)
         {
-            errors.AddModelError("destination", "The destination must be different from the origin.");
+            errors.AddModelError(Key("destination"), "The destination must be different from the origin.");
         }
 
         // "Today" is the date at the origin airport, where the flight departs,
@@ -66,18 +84,18 @@ public sealed class FlightSearchRequestValidator(IAirportCatalog airports, TimeP
             if (departureDate < today)
             {
                 errors.AddModelError(
-                    "departureDate",
+                    Key("departureDate"),
                     $"The departure date is in the past: today is {Iso(today)} in {origin.City}.");
             }
             else if (departureDate > lastBookable)
             {
                 errors.AddModelError(
-                    "departureDate",
+                    Key("departureDate"),
                     $"Flights can be searched up to {FlightSearchCriteria.MaxDaysAhead} days ahead, until {Iso(lastBookable)}.");
             }
         }
 
-        if (errors.ErrorCount > 0 || origin is null || destination is null)
+        if (errors.ErrorCount > errorsBefore || origin is null || destination is null)
         {
             return false;
         }
