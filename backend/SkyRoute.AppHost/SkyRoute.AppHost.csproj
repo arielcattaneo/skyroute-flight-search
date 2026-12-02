@@ -8,6 +8,12 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- The first build downloads and extracts the Aspire CLI bundle, about
+         400 MB. Aspire allows that step two minutes, which a slower
+         connection does not meet: a clean Linux container needed close to
+         three. Allow fifteen. The property is Aspire's own internal one; if a
+         later version renames it, the two-minute default simply returns. -->
+    <_AspireCliBundleSetupTimeout>900000</_AspireCliBundleSetupTimeout>
   </PropertyGroup>
 
   <ItemGroup>
