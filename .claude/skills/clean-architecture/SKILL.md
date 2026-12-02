@@ -36,9 +36,9 @@ machinery. Every rule below is enforced, either by the compiler or by
 
 | Project | Holds | May depend on | Must never depend on |
 |---|---|---|---|
-| `SkyRoute.Domain` | Entities and value objects with their rules: `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding` | The .NET base class library only | Any other project, any NuGet package, `Microsoft.Extensions.*`, ASP.NET Core |
-| `SkyRoute.Application` | Use cases (`FlightSearchService`) and the ports they need from the outside world (`IFlightProvider`, `IAirportCatalog`) | Domain; the `Microsoft.Extensions` abstractions for logging, options and DI registration | Infrastructure, Api, ASP.NET Core |
-| `SkyRoute.Infrastructure` | Adapters that implement the ports: airline providers with their simulated data, the airport catalogue; later, repositories | Application and Domain; the DI abstractions | Api, ASP.NET Core |
+| `SkyRoute.Domain` | Entities and value objects with their rules: `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding`, `TravelDocument`, `Traveller`, `Booking`, `BookingReference` | The .NET base class library only | Any other project, any NuGet package, `Microsoft.Extensions.*`, ASP.NET Core |
+| `SkyRoute.Application` | Use cases (`FlightSearchService`, `BookingService`) and the ports they need from the outside world (`IFlightProvider`, `IAirportCatalog`, `IBookingRepository`) | Domain; the `Microsoft.Extensions` abstractions for logging, options and DI registration | Infrastructure, Api, ASP.NET Core |
+| `SkyRoute.Infrastructure` | Adapters that implement the ports: airline providers with their simulated data, the airport catalogue, the in-memory booking store | Application and Domain; the DI abstractions | Api, ASP.NET Core |
 | `SkyRoute.Api` | Controllers, request and response contracts, request validation, OpenAPI, configuration, the composition root (`Program.cs`) | Everything | Nothing is forbidden, but controllers use only Application and Domain types |
 
 **Infrastructure is sealed.** Everything in it is `internal` except
@@ -68,13 +68,21 @@ Specific decisions, so nobody has to re-derive them:
 - **Request validation is in the Api.** The shape (required, ranges, formats)
   is checked by data annotations on the contract; the meaning (both airports
   exist, the date is bookable) by `FlightSearchRequestValidator`, which uses the
-  `IAirportCatalog` port and `TimeProvider`. The limits themselves (1 to 9
+  `IAirportCatalog` port and `TimeProvider`. `BookingRequestValidator` reuses
+  it for the search part of a booking, with its keys under `search.`, and
+  checks each document with the domain's `TravelDocument` against
+  `Route.RequiredDocument`. The limits themselves (1 to 9
   passengers, 365 days ahead) are constants in the Domain's
   `FlightSearchCriteria`, which also guards its own invariants.
 - **Configuration binding is in the Api** (`Program.cs`). An options class lives
   next to the code that reads it (`FlightSearchOptions` in Application).
 - **Contract mapping is in the Api**, as explicit static `From` methods on the
   response records.
+- **Outcomes reach HTTP without a result type.** A use case answers questions
+  (`BookingService.FindOfferAsync` returns the offer or null) and the
+  controller turns each answer into its status code. The use case and the
+  domain still guard their rules with exceptions, which fire only when a
+  caller skipped a check.
 - **`TimeProvider`** is the clock everywhere. It is part of the base class
   library, so every layer may take it; the Api registers `TimeProvider.System`
   and tests replace it.

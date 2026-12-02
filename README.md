@@ -166,6 +166,27 @@ Anything left out goes here, with what would have been done instead.
   travel as one more query parameter that the search ignores. The browser can
   sort because a search returns every offer at once: with paged results, sorting
   would move to the API.
+- **Bookings live in memory.** Restarting the API loses them. A database would
+  be another adapter behind `IBookingRepository`, with nothing else changed.
+- **A booking is not sent to the airline.** No seat is held and no ticket is
+  issued. A real integration would add a booking method to the provider port,
+  implemented inside each airline's class like its search.
+- **No payment and no confirmation email.**
+- **Anyone who knows a booking reference can read the booking**, travellers'
+  names and document numbers included. There is no authentication and no limit
+  on guesses; a real system would ask for something else the traveller knows,
+  such as the surname, and limit attempts.
+- **The document formats are simplifications** (section 5 of the architecture
+  document). A passport number is 6 to 9 letters or digits with at least one
+  letter, so all-digit passport numbers, which some countries issue, are
+  rejected. A national ID number is 7 or 8 digits, the Argentine shape. There
+  are no check digits and no rules per issuing country.
+- **A booking runs the search again** to find the offer and its current price,
+  so an airline that is down at that moment makes its offer unavailable.
+- **Booking is not idempotent.** Two identical requests make two bookings. An
+  idempotency key would make a retried request safe.
+- **The email address is checked for its shape only**: something, an `@`,
+  something, a dot, something. Nothing is sent to it.
 - **The frontend's API types are written by hand.** Each one names the C# record
   it mirrors. With a larger contract, they would be generated from the OpenAPI
   document so a renamed field fails the build.

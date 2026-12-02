@@ -201,6 +201,8 @@ Endpoints:
 | `GET /api/status` | Liveness check | `StatusResponse` |
 | `GET /api/airports` | Airports for the origin and destination lists | `AirportResponse[]` |
 | `GET /api/flights/search` | Search every provider | `FlightSearchResponse` |
+| `POST /api/bookings` | Book an offer that a search returned | `BookingResponse`, 201 |
+| `GET /api/bookings/{reference}` | Read a booking back | `BookingResponse` |
 
 The search is a `GET`, because it is safe and idempotent. Its query parameters
 bind to `FlightSearchRequest`:
@@ -216,6 +218,7 @@ An abridged response:
 {
   "offers": [
     {
+      "id": "8fda0d66a43e3db0",
       "provider": "GlobalAir",
       "flightNumber": "GA6933",
       "origin": "EZE",
@@ -224,7 +227,8 @@ An abridged response:
       "arrivalTime": "2026-12-16T13:50:00+01:00",
       "durationMinutes": 740,
       "cabinClass": "Economy",
-      "price": { "perPassenger": 1526.63, "passengers": 3, "total": 4579.89, "currency": "USD" }
+      "price": { "perPassenger": 1526.63, "passengers": 3, "total": 4579.89, "currency": "USD" },
+      "requiredDocument": "Passport"
     }
   ],
   "providers": [
@@ -239,15 +243,22 @@ An abridged response:
   computed from the two instants, never from the local clock times.
 - **Money** travels as JSON numbers in whole cents: `perPassenger` and `total`
   side by side, `currency` always `"USD"`.
-- **Enums** travel by name.
+- **Enums** travel by name, and numbers are refused on the way in: a request
+  body with `"cabinClass": 7` is a 400, not a cabin that does not exist.
 - **A valid search always answers 200**, even if providers failed or timed out.
   `providers` tells "no flights on this route" apart from "an airline did not
   answer". Partial results are normal for an aggregator, and failing the whole
   search because one airline is down would hide the flights that are available.
 - **Offers come in no particular order.** Sorting is the client's job
   (section 6).
-- **Offers have no identifier yet.** What identifies an offer is decided with
-  the booking flow; adding a field will not break the contract.
+- **Each offer has an id**: the first 16 hexadecimal characters of a SHA-256
+  hash of the provider, the flight number and the departure in UTC
+  (`FlightOffer.Id`). It names a flight, not a price: the same flight has the
+  same id in every search and every process, whatever the cabin or the number
+  of passengers. A hash is safe in a URL and cannot be taken apart, so no
+  client is tempted to build or parse one.
+- **Each offer says which document its travellers need**, `requiredDocument`:
+  `Passport` or `NationalId`, decided by the server from the route (section 5).
 
 Validation happens in two stages, and both answer `400` with
 `application/problem+json` (`ValidationProblemDetails`), with the errors keyed
@@ -269,6 +280,71 @@ uses and which also guards its own invariants. The 365-day window is an
 interpretation: airlines publish schedules about a year ahead, and an
 open-ended date would accept searches no airline could answer.
 
+*Booking.* `POST /api/bookings` books an offer that a search returned. Its
+body names the search and the offer within it:
+
+```json
+{
+  "search": { "origin": "EZE", "destination": "MAD", "departureDate": "2026-12-15", "passengers": 3, "cabinClass": "Economy" },
+  "offerId": "8fda0d66a43e3db0",
+  "expectedTotal": 4579.89,
+  "travellers": [
+    { "fullName": "Passenger One", "documentNumber": "AB100001" },
+    { "fullName": "Passenger Two", "documentNumber": "AB100002" },
+    { "fullName": "Passenger Three", "documentNumber": "AB100003" }
+  ],
+  "contactEmail": "traveller@example.com"
+}
+```
+
+The server keeps nothing between the search and the booking. It runs the
+search again (`BookingService.FindOfferAsync`), finds the offer whose id
+matches, and books it at the price its provider calculates now. Nothing the
+client sends about the flight, its route or its price is used: the client
+names an offer and confirms the total it saw. The offer is found by comparing
+whole ids, so no code names a provider, and an airline added later can be
+booked like the others (section 1).
+
+Each check has its own answer, in this order:
+
+1. **400**, `ValidationProblemDetails`. The request is malformed, the search
+   is invalid, there is not one traveller per passenger searched, a name is
+   longer than 100 characters, or a document number does not fit the route
+   (section 5). Nothing has been asked of any airline yet: the route, and so
+   the document, is known as soon as the search part is valid.
+2. **409, offer unavailable.** The offer is not in the new search: the flight
+   has departed, its airline did not answer this time, or no offer had that
+   id.
+3. **409, price changed.** The offer now costs something other than
+   `expectedTotal`, and nothing is booked; the detail gives both totals.
+   `expectedTotal` is the total for every passenger, never the price per
+   passenger, and sending the latter is a price change like any other.
+4. **201**, with `Location: /api/bookings/{reference}` and the booking: its
+   reference, the offer as the search shows it (the same `FlightOfferResponse`,
+   so the same two prices), each traveller with the document type and the
+   number as normalised, the email, and `bookedAt` in UTC.
+
+The two 409s are `ProblemDetails` told apart by their `type`,
+`https://skyroute.example/problems/offer-unavailable` and
+`https://skyroute.example/problems/price-changed`
+(`BookingProblemTypes`). They are identifiers under the reserved `.example`
+domain, not pages.
+
+`GET /api/bookings/{reference}` reads a booking back, in any letter case: 200
+with the same body, or 404. A reference is six characters drawn at random from
+an alphabet without 0, O, 1 and I, the characters people misread
+(`BookingReference`). The store refuses a reference that is already taken, and
+a new one is drawn.
+
+Errors in a request body are keyed by the JSON path of the field:
+`search.origin`, `travellers[1].documentNumber`, `contactEmail`. By default
+ASP.NET Core would use the C# names (`Travellers[1].DocumentNumber`);
+`SystemTextJsonValidationMetadataProvider`, registered in `Program.cs`, makes
+the keys the names the client sent. The booking screen relies on it to put
+each message under its field, as the search screen does with query parameter
+names. The search part reuses `FlightSearchRequest` and its validator, with
+the keys under `search.`.
+
 Three details keep the OpenAPI document accurate:
 
 - Enums are documented by name because the string converter is registered in
@@ -289,18 +365,108 @@ Three details keep the OpenAPI document accurate:
   would have to handle the same information in two shapes.
 - *`[BindRequired]` on non-nullable properties.* It marks the parameters as
   required in OpenAPI for free, but at the cost of the double message above.
+- *Keeping each search's offers on the server, with an expiry.* A booking would
+  send only an id, and the exact price shown would be guaranteed. But every
+  search would write state, offers would expire under the traveller, and a
+  second API instance would need a shared store. Running the search again
+  keeps the API stateless, and the total check covers a price that moved.
+- *A signed offer token*, carrying the offer and its price. Stateless too, but
+  a real airline would still want a fresh price before booking, and the
+  server would have keys to manage.
+- *A readable offer id*, such as `GA6933-2026-12-15`. It invites clients to
+  build ids or read them apart.
+- *A random id per search.* Reloading the booking page would run the search
+  again, get new ids and lose the offer.
+- *Booking without the total the traveller saw.* Simpler, and a traveller could
+  pay a price they never saw if an airline changed it in between.
 
 **Cost.**
 
 - The query parameter descriptions are written twice: as XML comments for the
   code and as `[Description]` for the document.
 - One small OpenAPI transformer exists only to correct the document.
+- Every booking asks every airline again. With real airlines that is the price
+  check they expect before a booking, but it is a call to each of them. Asking
+  only the offer's airline would need a way to address one provider by name,
+  which the seam deliberately does not offer.
+- An airline that does not answer at booking time makes its offer
+  unavailable, even though it answered the search.
+- A `POST` is not idempotent: two identical requests make two bookings. An
+  idempotency key would make a retried request safe.
 
 ---
 
 ## 5. Document type by route: a domain rule that changes the UI
 
-**Decision.** _TODO_
+**Decision.** The route decides which document every traveller needs, and
+only the route: `Route.RequiredDocument` (`SkyRoute.Domain/Routes/`) is a
+passport when the airports are in different countries and a national ID when
+they are in the same one. It is derived from `Route.Kind`, the one place that
+tells domestic from international (section 10).
+
+The rule reaches every place that needs it from there:
+
+- **The search sends it** with each offer, as `requiredDocument`. The booking
+  screen labels the field from it ("Passport Number" or "National ID") and
+  picks the matching format check. The browser never classifies a route.
+- **The booking request carries no document type.** The server runs the
+  search again (section 4), takes the route from it, and checks every number
+  against that route's document. A client cannot pick the easier rule by
+  claiming a flight is domestic.
+- **`Booking` refuses** a traveller whose document is not the one the route
+  requires, so not even a caller that skipped validation can create one.
+
+The formats, in `TravelDocument` (`SkyRoute.Domain/Travellers/`):
+
+| Document | Format | Valid | Invalid |
+|---|---|---|---|
+| Passport | 6 to 9 letters or digits, at least one letter | `AB123456`, `A12345`, `ABCDEF` | `12345678` (no letter), `A1234` (too short), `ÁB123456` (not ASCII) |
+| National ID | 7 or 8 digits | `12345678`, `1234567` | `AB123456`, `123456`, `123456789` |
+
+- Before checking, spaces, dots and hyphens are removed and letters are
+  upper-cased, so "12.345.678" and "ab-123456" are read the way people write
+  them, and the booking keeps the normalised number. Nothing else is removed:
+  a comma or a tab makes the number invalid.
+- The two formats never overlap. A passport number has a letter and a national
+  ID number has none, so a number valid for one is rejected for the other, and
+  the rule can be seen at work from either side.
+- Nine characters is the size of the document number in a passport's
+  machine-readable zone (ICAO 9303). Seven or eight digits is the shape of the
+  Argentine national ID, and Argentina is the only country in the catalogue
+  with domestic routes.
+
+Both are simplifications. Real formats vary by issuing country, and neither
+check digits nor issuing countries are modelled.
+
+*Errors.* A number that does not fit is a 400 under the field of the traveller
+it belongs to, such as `travellers[1].documentNumber`, with the rule in words:
+"This route stays in one country, so it needs a national ID number: 7 or 8
+digits." The message is built from the constants the check uses.
+
+*The browser mirrors the formats*, in `frontend/src/app/booking/travel-document.ts`,
+for instant feedback under the field. As with the search limits (section 11),
+the server has the last word.
+
+**Alternatives considered.**
+
+- *The client sends the document type.* Simple, and exactly what the rule must
+  not depend on: a client could book an international flight with a national
+  ID by calling it domestic.
+- *The browser classifies the route from the airports' countries.*
+  `/api/airports` sends them, so it could, but that is the rule written a
+  second time, and one more thing the server would have to override.
+- *The server sends each format as a regular expression.* The browser would
+  need no copy of its own, but .NET and JavaScript regular expressions differ
+  in small ways, and the messages would still be written on both sides.
+- *Formats per issuing country.* Correct, and much more data than this rule
+  needs.
+
+**Cost.**
+
+- The formats are written twice, in C# and in TypeScript, with tests on the
+  same cases on both sides.
+- A passport whose number is all digits, as some countries issue, is rejected.
+  A real system would check the format of the issuing country.
 
 ---
 
@@ -397,11 +563,14 @@ risk is, and where tests are cheap.
 |---|---|---|
 | Money | `MoneyRoundingTests`, `OfferPriceTests` | Midpoint away from zero; total = per-passenger price × passengers; a per-passenger price with fractions of a cent is rejected |
 | Pricing rules | `GlobalAirProviderTests`, `BudgetWingsProviderTests` | The exact cases in section 2, including both midpoints and every side of the floor; one end-to-end example per airline, worked out by hand in the test |
-| Provider contract | `FlightProviderContractTests` | For every route, every cabin and two seasons: flights exist, depart on the requested local date, carry the right local offsets and arrive after they depart. The same search returns the same flights; cancellation is honoured |
+| Provider contract | `FlightProviderContractTests` | For every route, every cabin and two seasons: flights exist, depart on the requested local date, carry the right local offsets and arrive after they depart. The same search returns the same flights, with the same offer ids, unique within the search; cancellation is honoured |
+| Offers | `FlightOfferTests` | The offer id: its shape, one value worked out with `sha256sum`, the same for the same instant in another offset and for any cabin or passenger count, different for another flight |
+| Documents and bookings | `TravelDocumentTests`, `TravellerTests`, `BookingReferenceTests`, `BookingTests` | Both document formats with their normalisation, and no number valid for both; names trimmed and capped at 100; references drawn from the alphabet and read in any case; one traveller per passenger, each with the document the route requires |
+| Booking | `BookingServiceTests`, `InMemoryBookingRepositoryTests` | The offer found again by its id, and not once it has departed, its airline failed or the id is unknown; a taken reference drawn again, and a give-up after five; a total the traveller did not agree to stores nothing; one winner among bookings racing for one reference |
 | Search | `FlightSearchServiceTests` | Results merged; a failing provider isolated; a provider that never answers and ignores cancellation times out; a cooperative one is told to stop; caller cancellation propagates; past departures dropped; providers asked in parallel |
-| Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
+| Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes, and the document each requires; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
 | Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
-| API | `FlightSearchEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; each validation error, with one message under the right parameter; "today" judged at the origin airport; required flags, descriptions and enum names in the OpenAPI document |
+| API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
 | Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
 | Display and URL rules | `flight-format.spec`, `flight-sort.spec`, `money-pipe.spec`, `search-criteria.spec`, `clock.spec`, `flights-api.spec` | Local times read from the offset, whatever the machine's zone; each order with its tie-breaks, "highest first" reversing only the price, departures compared as instants when the offsets differ, the offers received left untouched; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
 
@@ -473,7 +642,7 @@ backend/
   Directory.Build.props      settings shared by every .NET project
   SkyRoute.Domain/           our concepts and their rules; references nothing
   SkyRoute.Application/      use cases and the ports they need
-  SkyRoute.Infrastructure/   adapters behind the ports: airline providers, airport catalogue
+  SkyRoute.Infrastructure/   adapters behind the ports: airline providers, airport catalogue, booking store
   SkyRoute.Api/              HTTP: controllers, contracts, validation, composition root
   SkyRoute.Tests/            xUnit: a folder per project, plus architecture tests
 frontend/                    Angular application
@@ -484,9 +653,9 @@ dependencies point inwards, towards the domain.
 
 | Project | Holds | Depends on |
 |---|---|---|
-| Domain | `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding` | The base class library only: no project, no package |
-| Application | `FlightSearchService` and the ports it needs, `IFlightProvider` and `IAirportCatalog` | Domain, and the `Microsoft.Extensions` abstractions for logging, options and DI registration |
-| Infrastructure | GlobalAir and BudgetWings with their simulated data, the in-memory airport catalogue | Application and Domain. Everything in it is internal except `AddInfrastructure()`, so the API can compose it but cannot call an adapter directly |
+| Domain | `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding`, `TravelDocument`, `Traveller`, `Booking`, `BookingReference` | The base class library only: no project, no package |
+| Application | `FlightSearchService` and `BookingService`, and the ports they need: `IFlightProvider`, `IAirportCatalog`, `IBookingRepository` | Domain, and the `Microsoft.Extensions` abstractions for logging, options and DI registration |
+| Infrastructure | GlobalAir and BudgetWings with their simulated data, the in-memory airport catalogue and booking store | Application and Domain. Everything in it is internal except `AddInfrastructure()`, so the API can compose it but cannot call an adapter directly |
 | Api | Controllers, contracts, request validation, OpenAPI, configuration, `Program.cs` | All of the above |
 
 `DependencyRuleTests` enforces the rule from the compiled assemblies: the domain
