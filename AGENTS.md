@@ -18,6 +18,7 @@ shortcut is deliberate and written down under "Known limitations" in the README.
 |---|---|---|
 | Backend | ASP.NET Core on **.NET 10 (LTS)** | LTS, so anyone can run it without installing a preview SDK. Pinned in `global.json`. |
 | Frontend | **Angular 21 (LTS)**, standalone components, signals | Same LTS reasoning. Angular 21 supports the installed Node 24. |
+| Local orchestration | **Aspire 17** AppHost (optional) and **Docker Compose** | One command runs everything with a dashboard of logs, metrics and traces; Compose needs nothing but Docker. The AppHost stays out of `SkyRoute.slnx` on purpose: building it downloads the Aspire CLI bundle. |
 | Tests | xUnit for the backend, **Vitest** for the frontend (Angular 21's default, run through `ng test`). **Not Jasmine or Karma**: their APIs (`jasmine.*`, `spyOn`, `withContext`, `toBeTrue`) do not exist here; use Vitest's (`vi.fn`, `vi.spyOn`, `expect(value, message)`). | Pricing rules and route classification are pure functions, so they are cheap to test and they are where the correctness risk lives. |
 
 **Do not use the globally installed Angular CLI.** It is version 17 and does not

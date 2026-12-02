@@ -47,6 +47,8 @@ cancellable, and `FlightSearchService`:
   of offers it contributed;
 - normalises the results: departures that have already left (a search for
   today) are dropped, using an injected `TimeProvider`;
+- traces the search as a span, with a child span per provider call, and logs
+  how each provider answered (section 13);
 - does not sort and does not touch prices.
 
 If the caller cancels, for example because the HTTP request was aborted, the
@@ -568,8 +570,9 @@ risk is, and where tests are cheap.
 | Documents and bookings | `TravelDocumentTests`, `TravellerTests`, `BookingReferenceTests`, `BookingTests` | Both document formats with their normalisation, and no number valid for both; names trimmed and capped at 100; references drawn from the alphabet and read in any case; one traveller per passenger, each with the document the route requires |
 | Booking | `BookingServiceTests`, `InMemoryBookingRepositoryTests` | The offer found again by its id, and not once it has departed, its airline failed or the id is unknown; a taken reference drawn again, and a give-up after five; a total the traveller did not agree to stores nothing; one winner among bookings racing for one reference |
 | Search | `FlightSearchServiceTests` | Results merged; a failing provider isolated; a provider that never answers and ignores cancellation times out; a cooperative one is told to stop; caller cancellation propagates; past departures dropped; providers asked in parallel |
+| Telemetry | `FlightSearchServiceTests`, `BookingEndpointTests`, `HealthEndpointTests` | A span per provider call under the search span, with its provider, status and offer count, marked as an error when it failed or timed out, with the exception recorded; the search logged word for word; a booking logged by its reference with no name, document number or email in any entry, the application's own logs captured at every level; refused bookings logged with the reason; `/health` and `/alive` in Development only |
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes, and the document each requires; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
-| Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
+| Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects, and the place of the service defaults beside them (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
 | API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
 | Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; each row links to the booking page with the search and the offer id, and the link opens it; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
 | Booking screens | `booking-page.spec`, `booking-form.spec`, `flight-summary.spec`, `booking-confirmation-page.spec` | The offer found again from the URL by its id, or a flight no longer available; the total as the headline, and a total shown as sent even when it is not the per-passenger price times the passengers, so nothing is computed; one block per passenger; the document label and its check switching together with the required document, a number valid for one rejected for the other; the exact request, sent once however often the button is pressed; a server error on a traveller's field under that field, other errors listed apart; both 409s; landing on the confirmation, which reads the booking and never books; no axe violations |
@@ -638,15 +641,18 @@ root:
 
 ```
 global.json                  .NET SDK selection
-SkyRoute.slnx                the .NET solution
+SkyRoute.slnx                the .NET solution (every project except the AppHost)
+compose.yaml                 the whole system with Docker alone (section 13)
 backend/
   Directory.Build.props      settings shared by every .NET project
   SkyRoute.Domain/           our concepts and their rules; references nothing
   SkyRoute.Application/      use cases and the ports they need
   SkyRoute.Infrastructure/   adapters behind the ports: airline providers, airport catalogue, booking store
-  SkyRoute.Api/              HTTP: controllers, contracts, validation, composition root
+  SkyRoute.Api/              HTTP: controllers, contracts, validation, composition root; its Dockerfile
+  SkyRoute.ServiceDefaults/  OpenTelemetry and health checks, outside the layers (section 13)
+  SkyRoute.AppHost/          optional Aspire orchestration, outside the solution (section 13)
   SkyRoute.Tests/            xUnit: a folder per project, plus architecture tests
-frontend/                    Angular application
+frontend/                    Angular application; its Dockerfile and nginx configuration
 ```
 
 **The backend follows the dependency rule** of Clean Architecture: source code
@@ -657,13 +663,20 @@ dependencies point inwards, towards the domain.
 | Domain | `Airport`, `Route`, `FlightOffer`, `FlightSearchCriteria`, `OfferPrice`, `MoneyRounding`, `TravelDocument`, `Traveller`, `Booking`, `BookingReference` | The base class library only: no project, no package |
 | Application | `FlightSearchService` and `BookingService`, and the ports they need: `IFlightProvider`, `IAirportCatalog`, `IBookingRepository` | Domain, and the `Microsoft.Extensions` abstractions for logging, options and DI registration |
 | Infrastructure | GlobalAir and BudgetWings with their simulated data, the in-memory airport catalogue and booking store | Application and Domain. Everything in it is internal except `AddInfrastructure()`, so the API can compose it but cannot call an adapter directly |
-| Api | Controllers, contracts, request validation, OpenAPI, configuration, `Program.cs` | All of the above |
+| Api | Controllers, contracts, request validation, OpenAPI, configuration, `Program.cs` | All of the above, and ServiceDefaults |
+
+Two hosting projects sit outside the layers (section 13). `ServiceDefaults`
+holds OpenTelemetry and the health checks; it references no SkyRoute project,
+and only the Api references it. `AppHost` starts the Api as a process and
+references nothing; nothing references it either.
 
 `DependencyRuleTests` enforces the rule from the compiled assemblies: the domain
 references only the base class library; the application only the domain and
 those abstractions; the infrastructure never the API or ASP.NET Core; the
-infrastructure exports nothing but its registration class; and every
-`IFlightProvider` lives in the infrastructure. A reference from the application
+infrastructure exports nothing but its registration class; every
+`IFlightProvider` lives in the infrastructure; the infrastructure references
+neither OpenTelemetry nor the service defaults; and the service defaults
+reference no SkyRoute project. A reference from the application
 to the infrastructure cannot even compile, because it would be a cycle.
 
 **Why the layers came when they did.** The backend started with two projects,
@@ -736,11 +749,11 @@ Local development:
 
 **Cost.**
 
-- Port 5080 is written in two places, `launchSettings.json` and
-  `proxy.conf.json`.
-- The proxy only exists in the dev server. A deployment would need its own way
-  to serve the frontend and the API from one origin. That is out of scope and
-  listed under Known limitations in the README.
+- Port 5080 is written in three places: `launchSettings.json`,
+  `proxy.conf.json` and `compose.yaml`.
+- The proxy exists in the dev server and, with Docker, in nginx (section 13).
+  Neither is a deployment: there is no TLS and no production configuration.
+  That is out of scope and listed under Known limitations in the README.
 - Four backend projects to read instead of one. Each has a one-line reason, and
   the architecture tests keep those reasons true.
 
@@ -1052,3 +1065,139 @@ fails is announced as an alert. axe runs on every piece in the tests.
   TypeScript (section 5).
 - The results link to `booking/booking-url.ts`, and the booking page reads
   `search/search-criteria.ts`: each feature knows the other's URL.
+
+---
+
+## 13. Observability, and three ways to run the system
+
+**Decision.** The system runs in three ways. Each one needs a little more
+installed or shows a little more:
+
+| Way | Needs | Runs | Telemetry |
+|---|---|---|---|
+| Two terminals | .NET 10 SDK, Node.js | The API on 5080, the Angular dev server on 4200 | Logs in the API's console |
+| One command, with Aspire | .NET 10 SDK, Node.js | The same two, plus the Aspire dashboard on 18888 | Logs, metrics and traces in the dashboard |
+| Docker Compose | Docker | The API on 5080, nginx with the built frontend on 4200, the standalone Aspire dashboard on 18888 | The same, in the standalone dashboard |
+
+The ports are the same in all three, so every URL in the README works
+whichever way is running; the cost is that only one of them can run at a
+time.
+
+*Traces.* `FlightSearchService` records the search as a span, "search
+flights", with the route, the date, the cabin, the passenger count and the
+number of offers. Each provider call is a child span, "search GlobalAir" or
+"search BudgetWings", with the provider's name, its status (`Succeeded`,
+`Failed` or `TimedOut`) and the number of offers it returned. A call that
+failed or timed out marks its own span as an error, with the exception
+recorded; the search span is not an error, because the search still answers
+(section 1). In a trace view the provider calls start at the same moment:
+the parallel fan-out, seen rather than claimed.
+
+The spans come from `SkyRouteTelemetry.Source`
+(`SkyRoute.Application/Diagnostics/`), an `ActivitySource`. It belongs to the
+base class library, so the application takes no telemetry package. The API
+subscribes to it by name when it adds the service defaults, and the use case
+does not know whether anything listens.
+
+*Logs.* One entry per search: the route, the date, the cabin, the passenger
+count, the number of offers and how each provider answered. One per booking:
+the reference, the offer, the flight, the passenger count and the total. One
+per refused booking, with the reason: the offer is gone, or its price is not
+the total the traveller confirmed, with both totals. No log entry contains a
+traveller's name, a document number or the email address, at any level. A
+test books with known values and searches every entry for them, with the
+application's own logs captured down to the most detailed level, so a value
+logged only at Debug fails it too.
+
+*Metrics.* Only those ASP.NET Core and the .NET runtime produce. The spans
+already carry each provider's status and duration; a metric of its own would
+repeat them until something, such as an alert, needs it.
+
+*Service defaults.* `SkyRoute.ServiceDefaults` comes from Aspire's service
+defaults template, trimmed to what this system uses. It sets up
+OpenTelemetry logs, metrics and traces and the health checks. It leaves out
+HTTP client resilience, service discovery and HTTP client instrumentation,
+because the API makes no outgoing HTTP calls. Telemetry leaves the process
+only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, as the AppHost and the
+Compose file do; run on its own, the API logs to its console as before.
+`/health` and `/alive` are mapped in Development only, because a health
+endpoint describes the service to anyone who can reach it.
+
+*The AppHost* (`backend/SkyRoute.AppHost`, Aspire 17) runs the API by its
+project path with its own `http` launch profile, on 5080, so the dev
+server's proxy needs no change. It runs `npm start` in `frontend/` on 4200
+once the API is up.
+
+- **Plain HTTP, no certificate to trust.** The dashboard, its OTLP endpoint
+  and its resource service listen on `http://` URLs set in the AppHost's
+  launch profile, with `ASPIRE_ALLOW_UNSECURED_TRANSPORT`, and the
+  orchestrator is told not to use the development certificate. The
+  dashboard asks for the login token that the console prints in its URL.
+- **It installs no packages.** `npm ci`, run once as for the dev server
+  alone, installs exactly what the lockfile pins. The `npm install` that
+  Aspire runs by default can rewrite the lockfile, and on a first run it
+  re-resolved every package against the registry, which took minutes.
+- **It is not in the solution.** Building an Aspire 17 AppHost downloads and
+  prepares the Aspire command-line bundle: about 400 MB, in the user's
+  Aspire folder. `dotnet build` and `dotnet test` from the root must not pay
+  for that, so the AppHost is built only when it is run. `aspire.config.json`
+  is committed, because the command line writes it on the first run
+  otherwise.
+- **Its first build has time to download.** Aspire allows the bundle two
+  minutes. A clean Linux container needed close to three, and the build
+  failed (`ASPIRE009`), so the AppHost allows fifteen, through Aspire's own
+  internal property `_AspireCliBundleSetupTimeout`. If a later version
+  renames it, the two-minute default returns.
+
+*Docker Compose* (`compose.yaml`, at the root):
+
+- **The API image** builds from the repository root in two stages: restore
+  from the project files alone first, so that layer is reused until a
+  project file changes, then publish in Release. It runs on the ASP.NET Core
+  runtime image as that image's non-root user, on port 8080. The root
+  `.dockerignore` lets in only the files the image needs.
+- **The frontend image** is the production build, served by the unprivileged
+  nginx image. nginx forwards `/api` to the API container, so the browser
+  sees one origin, as it does through the dev server's proxy, and any path
+  that is not a file gets the application, for the Angular router.
+- **The dashboard** is Aspire's standalone dashboard image. The API sends it
+  its telemetry over OTLP.
+- **Local only.** The ports are bound to `localhost`, the dashboard asks for
+  no login, and the API runs in Development, so the OpenAPI document and the
+  health endpoints are there as when it runs on its own.
+- **Images are pinned to a release line**: .NET 10, Node.js 24, nginx 1.30
+  (the stable line) and the Aspire dashboard 17.0.
+
+**Alternatives considered.**
+
+- *Letting Aspire generate the Compose file* (`aspire publish`). One model for
+  both, but building its images needs the .NET SDK and the Aspire command
+  line, or a registry to pull them from, so "Docker alone" would no longer
+  hold. Its JavaScript publishing is also in preview.
+- *The Angular dev server in a container.* Closer to development, but a
+  heavier image, a development server where a static one does, and a proxy
+  target that would have to become configurable.
+- *No AppHost, only Compose and the service defaults.* One project fewer,
+  but running with the SDKs would have no dashboard.
+- *An AppHost that runs containers.* It would need the SDKs and Docker at
+  the same time.
+- *HTTPS for the dashboard*, which Aspire recommends. Every machine would
+  first have to trust a development certificate, which this project avoids
+  everywhere (section 9).
+- *Metrics of our own*, such as outcomes per provider or a latency
+  histogram. See *Metrics* above.
+
+**Cost.**
+
+- Two more projects to read, both outside the layers (section 9).
+- The AppHost's first build downloads the Aspire command-line bundle, and
+  relies on an internal Aspire property to allow it the time.
+- On a machine with no trusted development certificate, the first run of the
+  AppHost creates one and asks the system to trust it, although nothing here
+  uses HTTPS. Aspire 17 offers no switch that skips this through
+  `dotnet run`: `ASPIRE_CLI_GENERATE_HTTPS_CERTIFICATE=false` did not. Where
+  the trust fails, as it partly does on Linux, Aspire prints a warning and
+  carries on. The other two ways never touch a certificate.
+- Telemetry lives in the dashboard's memory: restarting it loses everything.
+- Three ways to run are three to keep working. The README describes each,
+  and the two-terminal way stays the reference.
