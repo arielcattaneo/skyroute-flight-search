@@ -56,8 +56,19 @@ public sealed class CooperativeSlowProvider(string name) : IFlightProvider
 
     public async Task<IReadOnlyList<FlightOffer>> SearchAsync(FlightSearchCriteria criteria, CancellationToken cancellationToken)
     {
-        await using var registration = cancellationToken.Register(() => cancelled.TrySetResult());
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        // Observe the cancellation where the work stops, not through a separate
+        // registration on the token. Such a registration is disposed when this
+        // method ends, and the delay's own callback can end it first, so the
+        // registration's callback might never run.
+        try
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled.TrySetResult();
+            throw;
+        }
 
         return [];
     }
