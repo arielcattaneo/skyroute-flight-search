@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using SkyRoute.Api.Contracts;
+using SkyRoute.Application.Providers;
 using SkyRoute.Domain.Flights;
 using SkyRoute.Application.Search;
 
@@ -32,15 +34,23 @@ public sealed class FlightSearchEndpointTests(SkyRouteApiFactory factory) : ICla
     [Fact]
     public async Task Returns_offers_from_every_provider_with_their_outcome()
     {
+        var registered = factory.Services.GetServices<IFlightProvider>().Select(provider => provider.Name).ToList();
+
         var result = await SearchOk(ValidQuery);
 
-        Assert.Equal(
-            [
-                new ProviderResultResponse("GlobalAir", ProviderStatus.Succeeded, 4),
-                new ProviderResultResponse("BudgetWings", ProviderStatus.Succeeded, 3),
-            ],
-            result.Providers);
-        Assert.Equal(7, result.Offers.Count);
+        // The airlines come from the registrations, so adding one changes no
+        // test here; how many flights each one has is pinned in its own tests.
+        // Removing one of the airlines the system ships with still fails.
+        Assert.Equal(registered, result.Providers.Select(provider => provider.Provider));
+        Assert.Contains("GlobalAir", registered);
+        Assert.Contains("BudgetWings", registered);
+        Assert.All(result.Providers, provider =>
+        {
+            Assert.Equal(ProviderStatus.Succeeded, provider.Status);
+            Assert.True(provider.OfferCount > 0, $"{provider.Provider} returned no offers.");
+            Assert.Equal(provider.OfferCount, result.Offers.Count(offer => offer.Provider == provider.Provider));
+        });
+        Assert.Equal(result.Providers.Sum(provider => provider.OfferCount), result.Offers.Count);
     }
 
     [Fact]
