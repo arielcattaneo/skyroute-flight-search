@@ -81,9 +81,11 @@ npm ci
 npm start
 ```
 
-Recent npm versions may warn during `npm ci` that the install script of
-`msgpackr-extract` was not run. It is an optional native speed-up used by the
-build tooling; everything works without it.
+Recent npm versions may warn during `npm ci` that some packages' install
+scripts were not run: `@parcel/watcher`, `esbuild`, `lmdb` and
+`msgpackr-extract`, all used by the build tooling. They are optional
+speed-ups or checks; the tests, the build and the dev server work without
+them.
 
 Open <http://localhost:4200>. The page shows the flight search form, with the
 airports in the **From** and **To** lists. If it says "Backend unreachable",
