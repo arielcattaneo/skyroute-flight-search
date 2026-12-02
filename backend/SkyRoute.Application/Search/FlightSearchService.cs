@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SkyRoute.Application.Diagnostics;
 using SkyRoute.Domain.Flights;
 using SkyRoute.Application.Providers;
 
@@ -14,6 +17,11 @@ namespace SkyRoute.Application.Search;
 /// Every provider is treated as a remote call that can be slow or fail: each
 /// one gets its own deadline, and one provider failing or timing out does not
 /// fail the search. The result says which providers answered.
+/// <para>
+/// Each search is traced as a span, and each provider call as a child span of
+/// its own with the provider's name, its status and the number of offers it
+/// returned, so a trace shows the providers being asked side by side.
+/// </para>
 /// </remarks>
 public sealed class FlightSearchService(
     IEnumerable<IFlightProvider> providers,
@@ -31,6 +39,13 @@ public sealed class FlightSearchService(
         FlightSearchCriteria criteria,
         CancellationToken cancellationToken)
     {
+        using var activity = SkyRouteTelemetry.Source.StartActivity("search flights");
+        activity?.SetTag("skyroute.origin", criteria.Route.Origin.Code);
+        activity?.SetTag("skyroute.destination", criteria.Route.Destination.Code);
+        activity?.SetTag("skyroute.departure_date", criteria.DepartureDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        activity?.SetTag("skyroute.passengers", criteria.Passengers);
+        activity?.SetTag("skyroute.cabin", criteria.Cabin.ToString());
+
         var answers = await Task.WhenAll(providers.Select(provider => AskAsync(provider, criteria, cancellationToken)));
 
         // Normalisation: a search for today must not offer flights that have
@@ -40,9 +55,13 @@ public sealed class FlightSearchService(
             .Select(answer => answer with { Offers = answer.Offers.Where(offer => offer.Departure > now).ToList() })
             .ToList();
 
-        return new FlightSearchResult(
+        var result = new FlightSearchResult(
             bookable.SelectMany(answer => answer.Offers).ToList(),
             bookable.Select(answer => new ProviderResult(answer.Provider, answer.Status, answer.Offers.Count)).ToList());
+
+        activity?.SetTag("skyroute.offer_count", result.Offers.Count);
+
+        return result;
     }
 
     private async Task<ProviderAnswer> AskAsync(
@@ -53,12 +72,23 @@ public sealed class FlightSearchService(
         var timeout = options.Value.ProviderTimeout;
         using var providerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
+        // A child of the search span. The display name carries the provider's
+        // name so each call reads on its own in a trace view.
+        using var activity = SkyRouteTelemetry.Source.StartActivity("search provider");
+        if (activity is not null)
+        {
+            activity.DisplayName = $"search {provider.Name}";
+            activity.SetTag("skyroute.provider", provider.Name);
+        }
+
         try
         {
             // WaitAsync enforces the deadline even if the provider ignores its token.
             var offers = await provider
                 .SearchAsync(criteria, providerCancellation.Token)
                 .WaitAsync(timeout, timeProvider, cancellationToken);
+
+            Record(activity, ProviderStatus.Succeeded, offers.Count);
 
             return new ProviderAnswer(provider.Name, ProviderStatus.Succeeded, offers);
         }
@@ -75,6 +105,7 @@ public sealed class FlightSearchService(
                 "Provider {Provider} did not answer within {Timeout}; the search continues without it.",
                 provider.Name,
                 timeout);
+            Record(activity, ProviderStatus.TimedOut, 0, $"No answer within {timeout}.");
 
             return new ProviderAnswer(provider.Name, ProviderStatus.TimedOut, []);
         }
@@ -84,8 +115,31 @@ public sealed class FlightSearchService(
                 exception,
                 "Provider {Provider} failed; the search continues without it.",
                 provider.Name);
+            activity?.AddException(exception);
+            Record(activity, ProviderStatus.Failed, 0, exception.Message);
 
             return new ProviderAnswer(provider.Name, ProviderStatus.Failed, []);
+        }
+    }
+
+    /// <summary>
+    /// Records how a provider call ended. A provider that failed or timed out
+    /// marks its span as an error; the search span is not, because the search
+    /// itself still answers.
+    /// </summary>
+    private static void Record(Activity? activity, ProviderStatus status, int offerCount, string? error = null)
+    {
+        if (activity is null)
+        {
+            return;
+        }
+
+        activity.SetTag("skyroute.provider.status", status.ToString());
+        activity.SetTag("skyroute.provider.offer_count", offerCount);
+
+        if (status != ProviderStatus.Succeeded)
+        {
+            activity.SetStatus(ActivityStatusCode.Error, error);
         }
     }
 

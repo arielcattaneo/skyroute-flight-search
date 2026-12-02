@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SkyRoute.Application.Providers;
@@ -117,6 +118,55 @@ public sealed class FlightSearchServiceTests
 
         Assert.Equal(Now.AddMinutes(1), Assert.Single(result.Offers).Departure);
         Assert.Equal(1, Assert.Single(result.Providers).OfferCount);
+    }
+
+    [Fact]
+    public async Task Each_provider_call_is_a_span_of_its_own_under_the_search()
+    {
+        using var spans = new RecordedSpans();
+        var service = Service(
+            new AnsweringProvider("Alpha", Tomorrow, Tomorrow.AddHours(3)),
+            new FailingProvider("Broken"),
+            new SilentProvider("Silent"));
+
+        await service.SearchAsync(Criteria, CancellationToken.None);
+
+        var search = Assert.Single(spans.Named("search flights"));
+        Assert.Equal("EZE", search.GetTagItem("skyroute.origin"));
+        Assert.Equal("MAD", search.GetTagItem("skyroute.destination"));
+        Assert.Equal("2026-12-02", search.GetTagItem("skyroute.departure_date"));
+        Assert.Equal(2, search.GetTagItem("skyroute.passengers"));
+        Assert.Equal("Economy", search.GetTagItem("skyroute.cabin"));
+        Assert.Equal(2, search.GetTagItem("skyroute.offer_count"));
+        Assert.Equal(ActivityStatusCode.Unset, search.Status);
+
+        var calls = spans.Named("search provider")
+            .OrderBy(call => (string?)call.GetTagItem("skyroute.provider"), StringComparer.Ordinal)
+            .ToList();
+        Assert.All(calls, call => Assert.Equal(search.SpanId, call.ParentSpanId));
+        Assert.Equal(
+            [
+                ("search Alpha", "Alpha", "Succeeded", 2, ActivityStatusCode.Unset),
+                ("search Broken", "Broken", "Failed", 0, ActivityStatusCode.Error),
+                ("search Silent", "Silent", "TimedOut", 0, ActivityStatusCode.Error),
+            ],
+            calls.Select(call => (
+                call.DisplayName,
+                (string?)call.GetTagItem("skyroute.provider"),
+                (string?)call.GetTagItem("skyroute.provider.status"),
+                (int?)call.GetTagItem("skyroute.provider.offer_count"),
+                call.Status)));
+    }
+
+    [Fact]
+    public async Task A_failed_provider_call_carries_its_exception_on_its_span()
+    {
+        using var spans = new RecordedSpans();
+
+        await Service(new FailingProvider("Broken")).SearchAsync(Criteria, CancellationToken.None);
+
+        var call = Assert.Single(spans.Named("search provider"));
+        Assert.Contains(call.Events, activityEvent => activityEvent.Name == "exception");
     }
 
     [Fact]
