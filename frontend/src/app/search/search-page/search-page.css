@@ -5,38 +5,3 @@
 .results {
   margin-top: 1.5rem;
 }
-
-.message {
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.problem {
-  border-left: 4px solid var(--error);
-}
-
-.loading::before {
-  content: '';
-  display: inline-block;
-  width: 0.9em;
-  height: 0.9em;
-  margin-right: 0.5rem;
-  vertical-align: -0.1em;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading::before {
-    animation: none;
-  }
-}
