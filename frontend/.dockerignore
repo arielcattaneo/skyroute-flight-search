@@ -1,0 +1,5 @@
+# Build context for the frontend image: the sources, without what npm and the
+# Angular CLI produce locally.
+node_modules/
+dist/
+.angular/
