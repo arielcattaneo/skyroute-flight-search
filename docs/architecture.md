@@ -571,8 +571,9 @@ risk is, and where tests are cheap.
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes, and the document each requires; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
 | Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
 | API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
-| Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
-| Display and URL rules | `flight-format.spec`, `flight-sort.spec`, `money-pipe.spec`, `search-criteria.spec`, `clock.spec`, `flights-api.spec` | Local times read from the offset, whatever the machine's zone; each order with its tie-breaks, "highest first" reversing only the price, departures compared as instants when the offsets differ, the offers received left untouched; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
+| Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; each row links to the booking page with the search and the offer id, and the link opens it; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
+| Booking screens | `booking-page.spec`, `booking-form.spec`, `flight-summary.spec`, `booking-confirmation-page.spec` | The offer found again from the URL by its id, or a flight no longer available; the total as the headline, and a total shown as sent even when it is not the per-passenger price times the passengers, so nothing is computed; one block per passenger; the document label and its check switching together with the required document, a number valid for one rejected for the other; the exact request, sent once however often the button is pressed; a server error on a traveller's field under that field, other errors listed apart; both 409s; landing on the confirmation, which reads the booking and never books; no axe violations |
+| Display and URL rules | `flight-format.spec`, `flight-sort.spec`, `money-pipe.spec`, `search-criteria.spec`, `travel-document.spec`, `booking-request.spec`, `booking-url.spec`, `clock.spec`, `flights-api.spec`, `bookings-api.spec` | Local times and dates read from the offset, whatever the machine's zone; the document formats on the server's cases; the total sent as `expectedTotal`, and error keys as the server writes them; the booking URL's round trip; each order with its tie-breaks, "highest first" reversing only the price, departures compared as instants when the offsets differ, the offers received left untouched; money with its code and two decimals; URL round trip and malformed values dropped; the local calendar date near midnight; the API's query parameter names |
 
 How the tests are written:
 
@@ -838,9 +839,9 @@ The code is split by responsibility:
 |---|---|
 | `SearchPage` (`frontend/src/app/search/search-page/`) | Reads the search from the URL, runs it, and holds the state of the screen |
 | `SearchForm` | The fields and the client-side checks; emits a valid search |
-| `FlightResults` | The table, its sort control, the empty state and the airline notice; formats and orders, never computes |
+| `FlightResults` | The table, its sort control, the empty state, the airline notice, and a Select link per offer to its booking page (section 12); formats and orders, never computes |
 | `search-criteria.ts` | URL to search and back, the limits mirrored from `FlightSearchCriteria`, and the rules the form and the page share |
-| `flight-format.ts`, `shared/money-pipe.ts` | Display rules as plain functions, with pipes that only delegate to them |
+| `shared/flight-format.ts`, `shared/money-pipe.ts` | Display rules as plain functions, with pipes that only delegate to them; the booking screens use them too |
 | `flight-sort.ts` | The orders the results can be shown in, as plain functions (section 6) |
 | `api/` | The HTTP clients, and the contract types mirrored by hand from `SkyRoute.Api/Contracts` |
 | `core/clock.ts` | Today's date, replaceable in tests |
@@ -960,3 +961,94 @@ changes nothing here (section 1).
 - Near midnight, the client's date check can disagree with the server's by a
   day. The server's message is then shown under the date.
 - On a narrow screen the table scrolls sideways.
+
+---
+
+## 12. The booking screen
+
+**Decision.** Selecting a flight opens a page of its own, `/booking`, and a
+booking made opens another, `/bookings/{reference}`.
+
+| Piece | Responsibility |
+|---|---|
+| `BookingPage` (`frontend/src/app/booking/booking-page/`) | Reads the offer from the URL, finds it by running the search again, sends the booking and holds the state of the screen |
+| `FlightSummary` | The flight and its price: the total as the headline, the price per passenger and the passengers below it |
+| `BookingForm` | A full name and a document number per passenger, one contact email, and the client-side checks |
+| `BookingConfirmationPage` | Reads a booking by its reference and shows it |
+| `travel-document.ts`, `booking-request.ts` | The document formats and the request rules mirrored from the server, and the labels |
+| `booking-url.ts` | The booking page's URL: the search and the offer id |
+| `api/bookings-api.ts` | The HTTP client, with the contract types mirrored by hand like the others |
+
+*The URL names the offer.* Each row of the results links to
+`/booking?origin=EZE&destination=MAD&departureDate=2026-12-15&passengers=3&cabinClass=Economy&offer=8fda0d66a43e3db0`:
+the search, with the same names as on the search page, and the offer's id. The
+booking page runs that search again and picks the offer with that id, so a
+reload or a link opened later shows the same flight, at the price the server
+gives now. If the search no longer has it, the page says the flight is no
+longer available and links back to the search. The offer is found by its id
+alone, never by an airline's name (section 1).
+
+*One block per passenger.* An offer is priced for a number of passengers, and
+the booking needs one traveller for each, because every traveller crosses a
+border with a document of their own. The form shows a full name and a document
+number per passenger, and one email to reach them all.
+
+*The document field follows the route.* The label ("Passport Number" or
+"National ID"), the hint under it and the format check all come from the
+offer's `requiredDocument`, which the server decides (section 5). If it
+changes, the label changes and every document number is checked again; one
+effect keeps the reactive form in step, as on the search screen. The browser
+never decides which document a route needs.
+
+*Money is shown, never computed.* The total is the headline, as in the
+results; the price per passenger and the number of passengers sit below it,
+smaller. The request confirms the total the page shows (`expectedTotal`), so
+a price that moved is refused by the server rather than charged (section 4).
+
+*Confirming.* The button sends the booking once: it is disabled while the
+request is on its way, and the page ignores another confirmation until the
+first has an answer (`exhaustMap`). Each answer has its place:
+
+- **400.** A message on one of the form's fields goes under that field, found
+  by the JSON path the server uses (`travellers[1].documentNumber`), and the
+  first one takes the focus. Errors about anything else, such as a search date
+  that has passed, are listed apart with a link to search again.
+- **409, offer unavailable.** Nothing was booked; a link back to the search.
+- **409, price changed.** The server's message with both totals, and a button
+  that fetches the offer again to show the new price. The details typed so
+  far are lost. The simulated airlines never change a price, so this path is
+  kept minimal.
+- **201.** The page navigates to `/bookings/{reference}` and replaces itself in
+  the browser history.
+
+*The confirmation is read back.* `BookingConfirmationPage` reads the booking
+with `GET /api/bookings/{reference}` and shows the reference as the largest
+text on the page, then the flight with its price and each traveller with
+their document. A reload reads it again and never books twice, and the back
+button returns to the results, not to a form that would book again.
+
+*Accessibility*, as on the search screen. Every field has a label; an error is
+linked to its field with `aria-describedby`, next to the field's hint, and the
+field is marked `aria-invalid`. Each passenger is a `fieldset` with a legend.
+A polite status region announces what the page is doing, and a booking that
+fails is announced as an alert. axe runs on every piece in the tests.
+
+**Alternatives considered.**
+
+- *Passing the offer to the booking page in the router's navigation state.* No
+  second request, but a reload or a link opened later would lose it.
+- *A dialog over the results.* One page less, but no URL for the booking, and
+  a form for up to nine passengers is cramped in a dialog.
+- *Showing the confirmation in place of the form.* Less code, but a reload
+  shows the form again and invites a second booking.
+- *Signal Forms.* A natural fit for a form that grows with the passenger
+  count, and experimental in version 21 (section 11).
+
+**Cost.**
+
+- Opening the booking page asks every airline again, as the booking itself
+  does (section 4).
+- The document formats and the email check are written in C# and in
+  TypeScript (section 5).
+- The results link to `booking/booking-url.ts`, and the booking page reads
+  `search/search-criteria.ts`: each feature knows the other's URL.

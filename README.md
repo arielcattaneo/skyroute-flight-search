@@ -79,6 +79,11 @@ passengers on any date in the next year. Each result shows the total for the 3
 passengers as its headline price, and the price per passenger below it. The
 search is kept in the page address, so reloading the page repeats it.
 
+Select a flight to book it. The booking page asks for a full name and a
+**Passport Number** for each passenger, because the route crosses a border; a
+domestic route, such as Buenos Aires to Córdoba (COR), asks for a **National
+ID** instead. Confirming opens a page with the booking reference.
+
 The Angular dev server forwards every request under `/api` to
 `http://localhost:5080` (see `frontend/proxy.conf.json`), so the browser talks
 to a single origin and the API needs no CORS configuration.
@@ -187,6 +192,10 @@ Anything left out goes here, with what would have been done instead.
   idempotency key would make a retried request safe.
 - **The email address is checked for its shape only**: something, an `@`,
   something, a dot, something. Nothing is sent to it.
+- **A price that changes before booking is handled simply.** The booking page
+  shows the server's message with both totals and fetches the offer again, and
+  the passenger details typed so far are lost. The simulated airlines never
+  change a price, so this path was kept to the minimum.
 - **The frontend's API types are written by hand.** Each one names the C# record
   it mirrors. With a larger contract, they would be generated from the OpenAPI
   document so a renamed field fails the build.
