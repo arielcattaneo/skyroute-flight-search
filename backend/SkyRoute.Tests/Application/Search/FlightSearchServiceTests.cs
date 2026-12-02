@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SkyRoute.Application.Providers;
@@ -156,6 +157,24 @@ public sealed class FlightSearchServiceTests
                 (string?)call.GetTagItem("skyroute.provider.status"),
                 (int?)call.GetTagItem("skyroute.provider.offer_count"),
                 call.Status)));
+    }
+
+    [Fact]
+    public async Task Each_search_is_logged_with_what_was_asked_and_how_each_provider_answered()
+    {
+        var logs = new CapturingLoggerProvider();
+        var service = new FlightSearchService(
+            [new AnsweringProvider("Alpha", Tomorrow), new FailingProvider("Broken")],
+            Options.Create(new FlightSearchOptions { ProviderTimeout = ShortTimeout }),
+            new FixedTimeProvider(Now),
+            logs.LoggerFor<FlightSearchService>());
+
+        await service.SearchAsync(Criteria, CancellationToken.None);
+
+        var entry = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Information);
+        Assert.Equal(
+            "Flight search EZE-MAD on 2026-12-02, Economy, passengers: 2, offers: 1, providers: Alpha Succeeded (1), Broken Failed (0).",
+            entry.Message);
     }
 
     [Fact]

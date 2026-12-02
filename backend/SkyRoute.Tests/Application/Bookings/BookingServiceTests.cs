@@ -40,7 +40,7 @@ public sealed class BookingServiceTests
             clock,
             NullLogger<FlightSearchService>.Instance);
 
-        return new BookingService(search, repository, clock);
+        return new BookingService(search, repository, clock, NullLogger<BookingService>.Instance);
     }
 
     private static BookingService Service(IBookingRepository repository, params IFlightProvider[] providers) =>

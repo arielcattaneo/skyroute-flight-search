@@ -3,11 +3,14 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using SkyRoute.Api.Contracts;
+using SkyRoute.Api.Controllers;
 using SkyRoute.Application.Bookings;
 using SkyRoute.Application.Providers;
 using SkyRoute.Domain.Flights;
@@ -361,6 +364,72 @@ public sealed class BookingEndpointTests(SkyRouteApiFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal("Test Air", (await response.Content.ReadFromJsonAsync<BookingResponse>(ApiJson.Options))!.Offer.Provider);
     }
+
+    [Fact]
+    public async Task A_booking_is_logged_by_its_reference_without_any_personal_data()
+    {
+        var logs = new CapturingLoggerProvider();
+        await using var host = WithLogs(logs);
+
+        using var response = await Post(ToMadrid(), host);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reference = (await response.Content.ReadFromJsonAsync<BookingResponse>(ApiJson.Options))!.Reference;
+        var booked = Assert.Single(logs.Entries, entry => entry.Category == typeof(BookingService).FullName);
+        Assert.Equal(
+            $"Booked {reference}: offer {Ga6933Id}, GlobalAir GA6933, passengers: 3, total: 4579.89 USD.",
+            booked.Message);
+
+        // Everything the travellers typed, as sent and as normalised.
+        string[] personal =
+        [
+            "Passenger One", "Passenger Two", "Passenger Three",
+            "ab-100.001", "AB100001", "AB100002", "AB100003",
+            "traveller@example.com",
+        ];
+        Assert.All(logs.Entries, entry =>
+            Assert.All(personal, value => Assert.DoesNotContain(value, entry.AllText, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task A_refused_booking_is_logged_with_its_reason()
+    {
+        var logs = new CapturingLoggerProvider();
+        await using var host = WithLogs(logs);
+        var perPassengerAsTotal = ToMadrid();
+        perPassengerAsTotal["expectedTotal"] = 1526.63m;
+        var unknownOffer = ToMadrid();
+        unknownOffer["offerId"] = "0000000000000000";
+
+        using (var response = await Post(perPassengerAsTotal, host))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
+        using (var response = await Post(unknownOffer, host))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        }
+
+        Assert.Equal(
+            [
+                $"Offer {Ga6933Id} now costs 4579.89 USD in total, not the 1526.63 the traveller confirmed; nothing was booked.",
+                "Offer 0000000000000000 is no longer available on EZE-MAD on 2026-12-15; nothing was booked.",
+            ],
+            logs.Entries
+                .Where(entry => entry.Category == typeof(BookingsController).FullName)
+                .Select(entry => entry.Message));
+    }
+
+    /// <summary>
+    /// A host whose logs are captured: the framework's at the levels the API
+    /// configures, ours at every level, so a detail logged only at Debug is
+    /// caught too.
+    /// </summary>
+    private WebApplicationFactoryLike WithLogs(CapturingLoggerProvider logs) =>
+        new(factory.WithWebHostBuilder(builder => builder.ConfigureLogging(logging => logging
+            .AddProvider(logs)
+            .AddFilter("SkyRoute", LogLevel.Trace))));
 
     private WebApplicationFactoryLike WithServices(Action<IServiceCollection> configure) =>
         new(factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(configure)));

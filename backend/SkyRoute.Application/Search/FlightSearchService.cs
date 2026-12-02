@@ -61,6 +61,18 @@ public sealed class FlightSearchService(
 
         activity?.SetTag("skyroute.offer_count", result.Offers.Count);
 
+        // What was asked and how each provider answered. Nothing about the
+        // traveller: a search carries no personal data.
+        logger.LogInformation(
+            "Flight search {Origin}-{Destination} on {DepartureDate}, {Cabin}, passengers: {Passengers}, offers: {OfferCount}, providers: {ProviderOutcomes}.",
+            criteria.Route.Origin.Code,
+            criteria.Route.Destination.Code,
+            criteria.DepartureDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            criteria.Cabin,
+            criteria.Passengers,
+            result.Offers.Count,
+            string.Join(", ", result.Providers.Select(provider => $"{provider.Provider} {provider.Status} ({provider.OfferCount})")));
+
         return result;
     }
 

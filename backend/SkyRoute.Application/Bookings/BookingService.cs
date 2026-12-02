@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using SkyRoute.Application.Search;
 using SkyRoute.Domain.Bookings;
 using SkyRoute.Domain.Flights;
+using SkyRoute.Domain.Pricing;
 using SkyRoute.Domain.Travellers;
 
 namespace SkyRoute.Application.Bookings;
@@ -20,7 +22,8 @@ namespace SkyRoute.Application.Bookings;
 public sealed class BookingService(
     FlightSearchService search,
     IBookingRepository repository,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<BookingService> logger)
 {
     /// <summary>How many references are drawn before giving up, if each one is already taken.</summary>
     public const int MaxReferenceAttempts = 5;
@@ -79,6 +82,18 @@ public sealed class BookingService(
 
             if (await repository.TryAddAsync(booking, cancellationToken))
             {
+                // The booking and the flight, never the travellers: no name,
+                // no document number, no email address.
+                logger.LogInformation(
+                    "Booked {Reference}: offer {OfferId}, {Provider} {FlightNumber}, passengers: {Passengers}, total: {Total} {Currency}.",
+                    booking.Reference.Value,
+                    offer.Id,
+                    offer.Provider,
+                    offer.FlightNumber,
+                    offer.Price.Passengers,
+                    offer.Price.Total,
+                    OfferPrice.Currency);
+
                 return booking;
             }
         }

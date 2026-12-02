@@ -11,7 +11,10 @@ namespace SkyRoute.Api.Controllers;
 /// <summary>Booking a flight offer, and reading a booking back.</summary>
 [ApiController]
 [Route("api/bookings")]
-public sealed class BookingsController(BookingService bookings, BookingRequestValidator validator) : ControllerBase
+public sealed class BookingsController(
+    BookingService bookings,
+    BookingRequestValidator validator,
+    ILogger<BookingsController> logger) : ControllerBase
 {
     /// <summary>Books a flight offer found by a search.</summary>
     /// <remarks>
@@ -40,6 +43,12 @@ public sealed class BookingsController(BookingService bookings, BookingRequestVa
         var offer = await bookings.FindOfferAsync(order.Criteria, order.OfferId, cancellationToken);
         if (offer is null)
         {
+            logger.LogInformation(
+                "Offer {OfferId} is no longer available on {Route} on {DepartureDate}; nothing was booked.",
+                order.OfferId,
+                order.Criteria.Route.ToString(),
+                order.Criteria.DepartureDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
             return Problem(
                 type: BookingProblemTypes.OfferUnavailable,
                 title: "The flight is no longer available.",
@@ -49,6 +58,13 @@ public sealed class BookingsController(BookingService bookings, BookingRequestVa
 
         if (offer.Price.Total != order.ExpectedTotal)
         {
+            logger.LogInformation(
+                "Offer {OfferId} now costs {CurrentTotal} {Currency} in total, not the {ExpectedTotal} the traveller confirmed; nothing was booked.",
+                offer.Id,
+                offer.Price.Total,
+                OfferPrice.Currency,
+                order.ExpectedTotal);
+
             return Problem(
                 type: BookingProblemTypes.PriceChanged,
                 title: "The price has changed.",
