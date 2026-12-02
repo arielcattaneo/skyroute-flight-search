@@ -192,10 +192,45 @@ If port 5080 is already in use, change it in `launchSettings.json` and
 
 ## Architecture decisions
 
-The reasoning behind each one is in [docs/architecture.md](docs/architecture.md).
-The short version:
+The reasoning behind each one, with the alternatives considered and what it
+costs, is in [docs/architecture.md](docs/architecture.md). The short version:
 
-> TODO: five or six bullets, one sentence each. Written last.
+- **Each airline is an adapter behind one port** and owns both its search and
+  its pricing rule, so adding an airline is one new class and one registration
+  line; the `spike/third-provider` branch proves it with a third airline that
+  touches nothing else
+  ([section 1](docs/architecture.md#1-provider-abstraction-how-a-new-airline-is-onboarded)).
+- **Money is `decimal` and is rounded in one place**: the price per passenger
+  goes to whole cents, with half a cent rounded away from zero (0.125 becomes
+  0.13), and the total is that price times the passengers, sent in a field of
+  its own and shown as the headline, so the two figures on screen always agree
+  ([sections 2](docs/architecture.md#2-where-pricing-lives-and-how-money-is-rounded)
+  and [3](docs/architecture.md#3-per-passenger-price-versus-total-price)).
+- **The route decides the travel document, on the server**: a passport for an
+  international route and a national ID for a domestic one, judged from the
+  server's own airport catalogue, while the booking form mirrors the rule only
+  for its label and instant feedback
+  ([section 5](docs/architecture.md#5-document-type-by-route-a-domain-rule-that-changes-the-ui)).
+- **Results are sorted in the browser**, because a search returns every offer
+  at once, so changing the order sends no request
+  ([section 6](docs/architecture.md#6-why-sorting-happens-in-the-browser)).
+- **A booking runs the search again** to find its offer by id and confirm the
+  total the traveller saw, so the API holds no state between the two; bookings
+  are kept in memory behind a repository port, under a six-character reference
+  without the characters people misread
+  ([section 4](docs/architecture.md#4-api-contract)).
+- **The backend has four layers** (Domain, Application, Infrastructure, Api),
+  with the dependency rule between them enforced by tests
+  ([section 9](docs/architecture.md#9-solution-layout-and-local-development)).
+- **Every airline call is traced**, as one span per airline under the search,
+  and searches and bookings are logged without any personal data; Aspire and
+  Docker Compose add a dashboard to see it, while running in two terminals
+  stays the reference way
+  ([section 13](docs/architecture.md#13-observability-and-three-ways-to-run-the-system)).
+
+How the design would grow, step by step and with what would trigger each
+step, is in
+[section 14](docs/architecture.md#14-how-this-would-scale).
 
 ## How AI tools were used
 
