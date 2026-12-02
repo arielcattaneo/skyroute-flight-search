@@ -10,6 +10,11 @@ import { SearchPage } from './search/search-page/search-page';
 export const routes: Routes = [
   { path: '', component: SearchPage, title: 'SkyRoute: search flights' },
   {
+    path: 'booking',
+    loadComponent: () => import('./booking/booking-page/booking-page').then((m) => m.BookingPage),
+    title: 'SkyRoute: book a flight',
+  },
+  {
     path: 'bookings/:reference',
     loadComponent: () =>
       import('./booking/booking-confirmation-page/booking-confirmation-page').then(

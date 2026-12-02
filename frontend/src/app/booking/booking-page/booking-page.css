@@ -1,0 +1,44 @@
+:host {
+  display: block;
+}
+
+.back {
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+}
+
+.passengers {
+  margin-top: 1.5rem;
+}
+
+h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.message ul {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.message p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.secondary {
+  margin-bottom: 1rem;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--accent);
+  cursor: pointer;
+}

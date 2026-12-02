@@ -1,0 +1,77 @@
+<p class="visually-hidden" role="status">{{ announcement() }}</p>
+
+@let current = offer();
+@switch (current.kind) {
+  @case ('loading') {
+    <p class="message loading">Finding your flight…</p>
+  }
+  @case ('incomplete') {
+    <p class="message problem">This link does not name a flight that can be booked.</p>
+    <p><a routerLink="/">Search flights</a></p>
+  }
+  @case ('gone') {
+    <p class="message problem">
+      This flight is no longer available. It may have departed, or its airline did not answer just
+      now.
+    </p>
+    <p><a routerLink="/" [queryParams]="resultsParams(current.search)">Search again</a></p>
+  }
+  @case ('failed') {
+    <p class="message problem">The flight could not be loaded.</p>
+    <button type="button" class="secondary" (click)="reloadOffer()">Try again</button>
+  }
+  @case ('found') {
+    <p class="back">
+      <a routerLink="/" [queryParams]="resultsParams(current.search)">Back to results</a>
+    </p>
+    <section aria-labelledby="booking-heading">
+      <h2 id="booking-heading">Book this flight</h2>
+      <app-flight-summary [offer]="current.offer" />
+    </section>
+
+    <section aria-labelledby="passengers-heading" class="passengers">
+      <h3 id="passengers-heading">Passenger details</h3>
+
+      @let outcome = submission();
+      @switch (outcome.kind) {
+        @case ('unavailable') {
+          <p class="message problem" role="alert">
+            This flight is no longer available, so nothing was booked.
+            <a routerLink="/" [queryParams]="resultsParams(current.search)">Search again</a>
+          </p>
+        }
+        @case ('priceChanged') {
+          <p class="message problem" role="alert">{{ outcome.detail }}</p>
+          <button type="button" class="secondary" (click)="reloadOffer()">See the new price</button>
+        }
+        @case ('failed') {
+          <p class="message problem" role="alert">
+            The booking could not be completed. Nothing was booked; try again.
+          </p>
+        }
+        @case ('invalid') {
+          @if (otherErrors().length > 0) {
+            <div class="message problem" role="alert">
+              <p>The search behind this booking is no longer valid:</p>
+              <ul>
+                @for (message of otherErrors(); track $index) {
+                  <li>{{ message }}</li>
+                }
+              </ul>
+              <a routerLink="/" [queryParams]="resultsParams(current.search)">Search again</a>
+            </div>
+          }
+        }
+        @default {}
+      }
+
+      <app-booking-form
+        [passengers]="current.offer.price.passengers"
+        [requiredDocument]="current.offer.requiredDocument"
+        [serverErrors]="formErrors()"
+        [submitting]="submitting()"
+        (bookingRequested)="confirm(current.search, current.offer, $event)"
+      />
+    </section>
+  }
+}
