@@ -1,0 +1,43 @@
+# The whole system with Docker alone: no .NET SDK and no Node.js needed.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:4200 for the application and
+# http://localhost:18888 for the Aspire dashboard, with the API's logs,
+# metrics and traces. The API also answers directly on http://localhost:5080.
+# Ports are bound to localhost only: this is a local setup, not a deployment.
+name: skyroute
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/SkyRoute.Api/Dockerfile
+    environment:
+      # As when the API runs on its own in development: the OpenAPI document
+      # and the health endpoints are available.
+      ASPNETCORE_ENVIRONMENT: Development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      OTEL_SERVICE_NAME: api
+    ports:
+      - "127.0.0.1:5080:8080"
+    depends_on:
+      - dashboard
+
+  web:
+    build:
+      context: frontend
+    ports:
+      - "127.0.0.1:4200:8080"
+    depends_on:
+      - api
+
+  dashboard:
+    image: mcr.microsoft.com/aspire/dashboard:17.0
+    environment:
+      # No login, and no usage data sent to Microsoft. Acceptable only because
+      # the port is bound to localhost.
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+      ASPIRE_DASHBOARD_TELEMETRY_OPTOUT: "true"
+    ports:
+      - "127.0.0.1:18888:18888"
