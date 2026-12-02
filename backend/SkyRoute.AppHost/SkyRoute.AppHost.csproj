@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Optional local orchestration: one command runs the API, the frontend
+       dev server and the Aspire dashboard. Deliberately left out of
+       SkyRoute.slnx: building an Aspire 17 AppHost downloads and prepares the
+       Aspire CLI bundle, and `dotnet build` and `dotnet test` from the root
+       must not pay for that. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -41,11 +41,16 @@ machinery. Every rule below is enforced, either by the compiler or by
 | `SkyRoute.Infrastructure` | Adapters that implement the ports: airline providers with their simulated data, the airport catalogue, the in-memory booking store | Application and Domain; the DI abstractions | Api, ASP.NET Core |
 | `SkyRoute.Api` | Controllers, request and response contracts, request validation, OpenAPI, configuration, the composition root (`Program.cs`) | Everything | Nothing is forbidden, but controllers use only Application and Domain types |
 
-Outside the four layers, one hosting project:
+Outside the four layers, two hosting projects:
 
 | Project | Holds | May depend on | Must never depend on |
 |---|---|---|---|
 | `SkyRoute.ServiceDefaults` | OpenTelemetry (logs, metrics, traces, the OTLP exporter) and the health checks, from Aspire's service defaults template | ASP.NET Core, the OpenTelemetry packages | Any SkyRoute project: it stays generic, and only the Api references it |
+| `SkyRoute.AppHost` | Optional local orchestration with Aspire: runs the Api by its project path, the frontend dev server and the dashboard | The Aspire hosting packages | Every SkyRoute project: it starts the Api as a process and references nothing |
+
+The AppHost is **not in `SkyRoute.slnx`**: building an Aspire AppHost
+downloads and prepares the Aspire CLI bundle, and `dotnet build` and
+`dotnet test` from the root must stay as they are. Nothing may depend on it.
 
 **Infrastructure is sealed.** Everything in it is `internal` except
 `DependencyInjection.AddInfrastructure()`. The Api can compose it but cannot

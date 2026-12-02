@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:18888",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true",
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:18889",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:18890",
+        "ASPIRE_DCP_USE_DEVELOPER_CERTIFICATE": "false",
+        "ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_TRUST": "false",
+        "ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_HTTPS_TERMINATION": "false",
+        "ASPIRE_DASHBOARD_TELEMETRY_OPTOUT": "true"
+      }
+    }
+  }
+}
