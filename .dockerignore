@@ -1,0 +1,12 @@
+# Build context for the API image (backend/SkyRoute.Api/Dockerfile). Only what
+# the image needs is let in; everything else stays out.
+*
+!global.json
+!backend/Directory.Build.props
+!backend/SkyRoute.Domain/
+!backend/SkyRoute.Application/
+!backend/SkyRoute.Infrastructure/
+!backend/SkyRoute.ServiceDefaults/
+!backend/SkyRoute.Api/
+**/bin/
+**/obj/
