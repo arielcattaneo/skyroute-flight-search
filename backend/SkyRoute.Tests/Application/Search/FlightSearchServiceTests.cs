@@ -23,9 +23,12 @@ public sealed class FlightSearchServiceTests
         new(Catalog.Find("EZE")!, Catalog.Find("MAD")!, new DateOnly(2026, 12, 2), 2, CabinClass.Economy);
 
     private static FlightSearchService Service(params IFlightProvider[] providers) =>
+        Service(ShortTimeout, providers);
+
+    private static FlightSearchService Service(TimeSpan providerTimeout, params IFlightProvider[] providers) =>
         new(
             providers,
-            Options.Create(new FlightSearchOptions { ProviderTimeout = ShortTimeout }),
+            Options.Create(new FlightSearchOptions { ProviderTimeout = providerTimeout }),
             new FixedTimeProvider(Now),
             NullLogger<FlightSearchService>.Instance);
 
@@ -119,13 +122,15 @@ public sealed class FlightSearchServiceTests
     [Fact]
     public async Task Providers_are_asked_in_parallel()
     {
-        // Three silent providers with a 200 ms deadline each: in sequence this
-        // would take at least 600 ms.
-        var service = Service(new SilentProvider("A"), new SilentProvider("B"), new SilentProvider("C"));
+        // Three silent providers with a 500 ms deadline each: in sequence this
+        // would take at least 1.5 s, in parallel about 0.5 s. The deadline is
+        // longer than elsewhere so a busy machine still leaves a wide margin.
+        var timeout = TimeSpan.FromMilliseconds(500);
+        var service = Service(timeout, new SilentProvider("A"), new SilentProvider("B"), new SilentProvider("C"));
         var started = TimeProvider.System.GetTimestamp();
 
         await service.SearchAsync(Criteria, CancellationToken.None);
 
-        Assert.True(TimeProvider.System.GetElapsedTime(started) < ShortTimeout * 3);
+        Assert.True(TimeProvider.System.GetElapsedTime(started) < timeout * 3);
     }
 }
