@@ -6,7 +6,8 @@ using SkyRoute.Domain.Flights;
 namespace SkyRoute.Api.Contracts;
 
 /// <summary>
-/// Query parameters of a flight search. The shape is checked here; whether the
+/// A flight search: the query parameters of GET /api/flights/search, and the
+/// search part of a booking request. The shape is checked here; whether the
 /// airports exist and the date is bookable is checked by
 /// <see cref="Validation.FlightSearchRequestValidator"/>.
 /// </summary>

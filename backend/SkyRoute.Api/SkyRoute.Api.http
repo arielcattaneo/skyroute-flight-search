@@ -27,3 +27,72 @@ GET {{SkyRoute.Api_HostAddress}}/api/flights/search?origin=EZE&destination=EZE&d
 Accept: application/json
 
 ###
+
+# Booking. First a search, named so the requests below can use its answer.
+# @name searchForBooking
+GET {{SkyRoute.Api_HostAddress}}/api/flights/search?origin=EZE&destination=MAD&departureDate=2027-03-15&passengers=2&cabinClass=Economy
+Accept: application/json
+
+###
+
+# Book the first offer for two travellers with passports (an international
+# route). expectedTotal is the total for both, not the per-passenger price.
+# @name book
+POST {{SkyRoute.Api_HostAddress}}/api/bookings
+Content-Type: application/json
+
+{
+  "search": { "origin": "EZE", "destination": "MAD", "departureDate": "2027-03-15", "passengers": 2, "cabinClass": "Economy" },
+  "offerId": "{{searchForBooking.response.body.$.offers[0].id}}",
+  "expectedTotal": {{searchForBooking.response.body.$.offers[0].price.total}},
+  "travellers": [
+    { "fullName": "Passenger One", "documentNumber": "AB100001" },
+    { "fullName": "Passenger Two", "documentNumber": "ab-100.002" }
+  ],
+  "contactEmail": "traveller@example.com"
+}
+
+###
+
+# Read the booking back from the Location header of the answer above.
+GET {{book.response.headers.Location}}
+Accept: application/json
+
+###
+
+# Invalid: a passport number on a domestic route. 400 under travellers[0].documentNumber.
+POST {{SkyRoute.Api_HostAddress}}/api/bookings
+Content-Type: application/json
+
+{
+  "search": { "origin": "EZE", "destination": "COR", "departureDate": "2027-03-15", "passengers": 1, "cabinClass": "Economy" },
+  "offerId": "0000000000000000",
+  "expectedTotal": 100.00,
+  "travellers": [ { "fullName": "Passenger One", "documentNumber": "AB100001" } ],
+  "contactEmail": "traveller@example.com"
+}
+
+###
+
+# Conflict: a total other than the server's. 409 price-changed, nothing booked.
+POST {{SkyRoute.Api_HostAddress}}/api/bookings
+Content-Type: application/json
+
+{
+  "search": { "origin": "EZE", "destination": "MAD", "departureDate": "2027-03-15", "passengers": 2, "cabinClass": "Economy" },
+  "offerId": "{{searchForBooking.response.body.$.offers[0].id}}",
+  "expectedTotal": 0.01,
+  "travellers": [
+    { "fullName": "Passenger One", "documentNumber": "AB100001" },
+    { "fullName": "Passenger Two", "documentNumber": "AB100002" }
+  ],
+  "contactEmail": "traveller@example.com"
+}
+
+###
+
+# Not found: no booking has this reference.
+GET {{SkyRoute.Api_HostAddress}}/api/bookings/ZZZZZZ
+Accept: application/json
+
+###

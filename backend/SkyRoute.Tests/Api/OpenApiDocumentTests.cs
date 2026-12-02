@@ -58,6 +58,38 @@ public sealed class OpenApiDocumentTests(SkyRouteApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task The_booking_endpoints_document_their_body_and_every_answer()
+    {
+        var paths = (await Document()).GetProperty("paths");
+        var create = paths.GetProperty("/api/bookings").GetProperty("post");
+        var read = paths.GetProperty("/api/bookings/{reference}").GetProperty("get");
+
+        Assert.Equal(
+            "#/components/schemas/BookingRequest",
+            create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json")
+                .GetProperty("schema").GetProperty("$ref").GetString());
+        Assert.Equal(["201", "400", "409"], create.GetProperty("responses").EnumerateObject().Select(r => r.Name));
+        Assert.Equal(["200", "404"], read.GetProperty("responses").EnumerateObject().Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task The_booking_request_lists_its_required_fields_and_the_email_shape()
+    {
+        var schemas = (await Document()).GetProperty("components").GetProperty("schemas");
+        var booking = schemas.GetProperty("BookingRequest");
+
+        Assert.Equal(
+            ["search", "offerId", "expectedTotal", "travellers", "contactEmail"],
+            booking.GetProperty("required").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal(
+            SkyRoute.Api.Contracts.BookingRequest.EmailPattern,
+            booking.GetProperty("properties").GetProperty("contactEmail").GetProperty("pattern").GetString());
+        Assert.Equal(
+            ["fullName", "documentNumber"],
+            schemas.GetProperty("TravellerRequest").GetProperty("required").EnumerateArray().Select(n => n.GetString()));
+    }
+
+    [Fact]
     public async Task The_offer_id_and_required_document_are_described()
     {
         var offer = (await Document()).GetProperty("components").GetProperty("schemas")
