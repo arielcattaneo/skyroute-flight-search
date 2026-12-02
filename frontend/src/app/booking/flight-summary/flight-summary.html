@@ -1,0 +1,61 @@
+@let flight = offer();
+@let nextDays = flight.arrivalTime | dayOffset: flight.departureTime;
+<dl class="flight">
+  <div>
+    <dt>Route</dt>
+    <dd>
+      {{ flight.origin }} <span aria-hidden="true">→</span><span class="visually-hidden"> to</span>
+      {{ flight.destination }}
+    </dd>
+  </div>
+  <div>
+    <dt>Flight</dt>
+    <dd>{{ flight.provider }} {{ flight.flightNumber }}</dd>
+  </div>
+  <div>
+    <dt>Date</dt>
+    <!-- A calendar date: formatted in UTC so it does not shift to the previous day west of Greenwich. -->
+    <dd>{{ flight.departureTime | localDate | date: 'EEE d MMM y' : 'UTC' }}</dd>
+  </div>
+  <div>
+    <dt>Departs</dt>
+    <dd>{{ flight.departureTime | localTime }}</dd>
+  </div>
+  <div>
+    <dt>Arrives</dt>
+    <dd>
+      {{ flight.arrivalTime | localTime }}
+      @if (nextDays !== 0) {
+        <span class="day-offset" aria-hidden="true"
+          >{{ nextDays > 0 ? '+' : '' }}{{ nextDays }}</span
+        >
+        <span class="visually-hidden">
+          {{ nextDays === 1 ? 'next day' : nextDays + ' days later' }}
+        </span>
+      }
+    </dd>
+  </div>
+  <div>
+    <dt>Duration</dt>
+    <dd>{{ flight.durationMinutes | flightDuration }}</dd>
+  </div>
+  <div>
+    <dt>Cabin</dt>
+    <dd>{{ flight.cabinClass | cabinLabel }}</dd>
+  </div>
+</dl>
+
+<dl class="price">
+  <div class="total">
+    <dt>Total</dt>
+    <dd>{{ flight.price.total | money: flight.price.currency }}</dd>
+  </div>
+  <div>
+    <dt>Price per passenger</dt>
+    <dd>{{ flight.price.perPassenger | money: flight.price.currency }}</dd>
+  </div>
+  <div>
+    <dt>Passengers</dt>
+    <dd>{{ flight.price.passengers }}</dd>
+  </div>
+</dl>

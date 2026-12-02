@@ -40,6 +40,11 @@ export function localTime(isoDateTime: string): string {
   return LOCAL_DATE_TIME.exec(isoDateTime)?.[2] ?? isoDateTime;
 }
 
+/** The airport's local calendar date of an ISO 8601 date-time, as yyyy-MM-dd. */
+export function localDate(isoDateTime: string): string {
+  return LOCAL_DATE_TIME.exec(isoDateTime)?.[1] ?? isoDateTime;
+}
+
 /**
  * How many calendar days after the departure's local date the arrival's local
  * date is: 1 for an overnight flight, 0 for a same-day one.
@@ -66,6 +71,14 @@ export function flightDuration(totalMinutes: number): string {
 export class LocalTimePipe implements PipeTransform {
   transform(isoDateTime: string): string {
     return localTime(isoDateTime);
+  }
+}
+
+/** `{{ offer.departureTime | localDate }}` */
+@Pipe({ name: 'localDate' })
+export class LocalDatePipe implements PipeTransform {
+  transform(isoDateTime: string): string {
+    return localDate(isoDateTime);
   }
 }
 

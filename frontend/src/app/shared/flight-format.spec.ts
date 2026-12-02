@@ -1,4 +1,4 @@
-import { cabinLabel, dayOffset, flightDuration, localTime } from './flight-format';
+import { cabinLabel, dayOffset, flightDuration, localDate, localTime } from './flight-format';
 
 describe('flight formatting', () => {
   describe('localTime', () => {
@@ -12,6 +12,14 @@ describe('flight formatting', () => {
 
     it('ignores fractional seconds', () => {
       expect(localTime('2026-12-15T21:30:00.5-03:00')).toBe('21:30');
+    });
+  });
+
+  describe('localDate', () => {
+    it('is the calendar date at the airport, whatever the browser time zone', () => {
+      // 21:30 in Buenos Aires is already the next day in UTC.
+      expect(localDate('2026-12-15T21:30:00-03:00')).toBe('2026-12-15');
+      expect(localDate('2026-12-16T00:30:00+01:00')).toBe('2026-12-16');
     });
   });
 

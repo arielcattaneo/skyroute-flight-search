@@ -1,0 +1,63 @@
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+dl {
+  margin: 0;
+}
+
+dl > div {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+
+dt {
+  min-width: 9rem;
+  color: var(--text-muted);
+}
+
+dd {
+  margin: 0;
+}
+
+.flight {
+  flex: 2 1 18rem;
+}
+
+/* The price sits on the right on wide screens, with the total as its headline. */
+.price {
+  flex: 1 1 16rem;
+}
+
+.price dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.total {
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.total dt {
+  color: var(--text);
+}
+
+.price > div:not(.total) {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.day-offset {
+  margin-left: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  vertical-align: super;
+}
