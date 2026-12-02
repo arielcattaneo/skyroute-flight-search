@@ -1,0 +1,66 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Passenger details">
+  <div formArrayName="travellers" class="travellers">
+    @for (traveller of travellers.controls; track $index; let index = $index) {
+      @let nameId = controlId(index, 'fullName');
+      @let nameError = travellerError(index, 'fullName');
+      @let documentId = controlId(index, 'documentNumber');
+      @let documentError = travellerError(index, 'documentNumber');
+      <fieldset [formGroupName]="index">
+        <legend>Passenger {{ index + 1 }}</legend>
+
+        <div class="field">
+          <label [for]="nameId">Full name</label>
+          <input
+            [id]="nameId"
+            type="text"
+            formControlName="fullName"
+            [attr.aria-invalid]="nameError !== null"
+            [attr.aria-describedby]="nameError ? nameId + '-error' : null"
+          />
+          @if (nameError) {
+            <p [id]="nameId + '-error'" class="error">{{ nameError }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label [for]="documentId">{{ documentLabel() }}</label>
+          <input
+            [id]="documentId"
+            type="text"
+            formControlName="documentNumber"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="documentError !== null"
+            [attr.aria-describedby]="
+              documentId + '-hint' + (documentError ? ' ' + documentId + '-error' : '')
+            "
+          />
+          <p [id]="documentId + '-hint'" class="hint">{{ documentHint() }}</p>
+          @if (documentError) {
+            <p [id]="documentId + '-error'" class="error">{{ documentError }}</p>
+          }
+        </div>
+      </fieldset>
+    }
+  </div>
+
+  @let emailMessage = emailError();
+  <div class="field contact">
+    <label for="contactEmail">Contact email</label>
+    <input
+      id="contactEmail"
+      type="email"
+      formControlName="contactEmail"
+      autocomplete="email"
+      [attr.aria-invalid]="emailMessage !== null"
+      [attr.aria-describedby]="emailMessage ? 'contactEmail-error' : null"
+    />
+    @if (emailMessage) {
+      <p id="contactEmail-error" class="error">{{ emailMessage }}</p>
+    }
+  </div>
+
+  <button type="submit" [disabled]="submitting()">
+    {{ submitting() ? 'Confirming…' : 'Confirm booking' }}
+  </button>
+</form>
