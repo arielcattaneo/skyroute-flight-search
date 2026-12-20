@@ -210,8 +210,9 @@ broke it and what that type used.
 - any type reads the system clock (`DateTime.Now`, `UtcNow` or `Today`;
   `DateTimeOffset.Now` or `UtcNow`) instead of taking a `TimeProvider`;
 - any type other than `Airport`, `Route` and `SimulatedTimetable` uses
-  `double` or `float`, even as a local inside a method. Money is `decimal`;
-  floating point is for coordinates, distances and flight times.
+  `double` or `float`, even as a local inside a method, or converts between
+  `decimal` and floating point. Money is `decimal`; floating point is for
+  coordinates, distances and flight times.
 
 **Writing a new rule** (ArchUnitNET 0.13):
 

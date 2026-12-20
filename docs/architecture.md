@@ -147,7 +147,10 @@ method, including the simulated base fares.
 `ClockAndMoneyRuleTests` checks this on the compiled code. Only `Airport`,
 `Route` and the simulated timetable may use `double` or `float`, because they
 measure coordinates, distances and flight times. Any other floating-point
-value, even a local inside a method, makes the rule fail.
+value, even a local inside a method, makes the rule fail, and so does a
+conversion between `decimal` and floating point inside an expression.
+Arithmetic on constants alone is folded by the compiler and leaves nothing to
+check.
 
 The pricing rules:
 
