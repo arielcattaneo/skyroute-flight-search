@@ -1,3 +1,4 @@
+using ArchUnitNET.Fluent.Slices;
 using ArchUnitNET.xUnit;
 using SkyRoute.Application.Providers;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
@@ -65,6 +66,21 @@ public sealed class DependencyRuleTests
             .And(Types().That().Are(ApplicationTypes)
                 .Should().NotDependOnAny(Types().That().Are(InfrastructureTypes).Or().Are(ApiTypes)))
             .Check(Loaded);
+    }
+
+    [Fact]
+    public void The_domain_areas_never_depend_on_each_other_in_a_circle()
+    {
+        // Each namespace under the domain (Airports, Routes, Flights, Pricing,
+        // Travellers, Bookings) is an area. Dependencies between areas may go one
+        // way only, so any area can be read, tested and changed starting from
+        // the ones it uses.
+        var areas = SliceRuleDefinition.Slices().Matching("SkyRoute.Domain.(*)");
+
+        // A slice rule that matches nothing passes, so first check the areas exist.
+        Assert.True(areas.GetObjects(Loaded).Count() > 1, "The domain should have more than one area.");
+
+        areas.Should().BeFreeOfCycles().Check(Loaded);
     }
 
     [Fact]

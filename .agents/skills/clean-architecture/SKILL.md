@@ -192,6 +192,8 @@ broke it and what that type used.
   `Microsoft.Extensions` abstractions for logging, options and DI;
 - Infrastructure uses the Api or ASP.NET Core;
 - Domain or Application uses an outer layer;
+- two areas of Domain (its namespaces, such as `Flights` and `Bookings`)
+  depend on each other, directly or in a longer circle;
 - Infrastructure exposes any public type other than its `DependencyInjection`
   class;
 - an `IFlightProvider` implementation lives outside Infrastructure;
