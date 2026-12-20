@@ -1,13 +1,17 @@
 using ArchUnitNET.Domain.Extensions;
 using ArchUnitNET.xUnit;
+using SkyRoute.Domain.Airports;
+using SkyRoute.Domain.Routes;
+using SkyRoute.Infrastructure.Providers.Simulation;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using static SkyRoute.Tests.Architecture.SkyRouteArchitecture;
 
 namespace SkyRoute.Tests.Architecture;
 
 /// <summary>
-/// Two rules about values every layer handles: the current time comes from a
-/// <see cref="TimeProvider"/>, so tests can fix it.
+/// Two rules about values every layer handles. The current time comes from a
+/// <see cref="TimeProvider"/>, so tests can fix it. Money is <c>decimal</c>:
+/// floating point appears only where the code measures the earth.
 /// </summary>
 public sealed class ClockAndMoneyRuleTests
 {
@@ -23,6 +27,20 @@ public sealed class ClockAndMoneyRuleTests
                 "take the current time from a TimeProvider",
                 "reads the system clock")
             .Because("a test fixes the time by replacing the TimeProvider, and a direct read escapes it")
+            .Check(Loaded);
+    }
+
+    [Fact]
+    public void Floating_point_is_used_for_geography_only()
+    {
+        // Coordinates, great-circle distances and the flight times derived from
+        // them are measurements, where double is the right type. Anything else
+        // that needs a fraction is money, which drifts in binary floating point.
+        Types().That().AreNot(typeof(Airport), typeof(Route), typeof(SimulatedTimetable))
+            .Should().NotDependOnAny(Types(true).That()
+                .HaveFullName("System.Double").Or().HaveFullName("System.Single")
+                .As("floating point type"))
+            .Because("money is decimal, and only coordinates, distances and flight times are measured in floating point")
             .Check(Loaded);
     }
 }
