@@ -104,7 +104,8 @@ Specific decisions, so nobody has to re-derive them:
   reference, the offer and the flight instead.
 - **`TimeProvider`** is the clock everywhere. It is part of the base class
   library, so every layer may take it; the Api registers `TimeProvider.System`
-  and tests replace it.
+  and tests replace it. No code reads `DateTime.Now`, `DateTime.UtcNow`,
+  `DateTime.Today`, `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`.
 
 ## The provider seam
 
@@ -203,6 +204,11 @@ broke it and what that type used.
   itself and the `DependencyInjection` class of Infrastructure;
 - a provider is not an `internal sealed` class named `*Provider` in
   `SkyRoute.Infrastructure.Providers`.
+
+`ClockAndMoneyRuleTests` fails when:
+
+- any type reads the system clock (`DateTime.Now`, `UtcNow` or `Today`;
+  `DateTimeOffset.Now` or `UtcNow`) instead of taking a `TimeProvider`.
 
 **Writing a new rule** (ArchUnitNET 0.13):
 
