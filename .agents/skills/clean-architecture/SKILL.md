@@ -13,8 +13,8 @@ This is a deliberately small version of it: four projects, plain classes, no
 framework and no mediator. The conventional .NET layouts of the same idea
 (Jason Taylor's and Steve Smith's Clean Architecture templates) are much larger;
 this project takes their layer names and the dependency rule, and none of their
-machinery. Every rule below is enforced, either by the compiler or by
-`backend/SkyRoute.Tests/Architecture/DependencyRuleTests.cs`.
+machinery. Every rule below is enforced, either by the compiler or by the
+architecture tests in `backend/SkyRoute.Tests/Architecture/`.
 
 ## The layers
 
@@ -174,17 +174,45 @@ belongs in ServiceDefaults alone. Anything else is a decision for
 
 ## How it is enforced
 
-`DependencyRuleTests` reads each assembly's references, which are what the
-compiled code actually uses, and fails when:
+The tests in `backend/SkyRoute.Tests/Architecture/` use
+[ArchUnitNET](https://github.com/TNG/ArchUnitNET). It reads the compiled IL of
+every type in the five backend assemblies, loaded once in
+`SkyRouteArchitecture`. When a rule fails, the message names each type that
+broke it and what that type used.
 
-- Domain references anything outside the base class library;
-- Application references Infrastructure, the Api or ASP.NET Core;
-- Infrastructure references the Api or ASP.NET Core;
+`DependencyRuleTests` fails when:
+
+- Domain uses anything outside the base class library;
+- Application uses anything but Domain, the base class library and the
+  `Microsoft.Extensions` abstractions for logging, options and DI;
+- Infrastructure uses the Api or ASP.NET Core;
+- Domain or Application uses an outer layer;
 - Infrastructure exposes any public type other than its `DependencyInjection`
   class;
 - an `IFlightProvider` implementation lives outside Infrastructure;
-- Infrastructure references OpenTelemetry or ServiceDefaults;
-- ServiceDefaults references any SkyRoute project.
+- Infrastructure uses OpenTelemetry or ServiceDefaults;
+- ServiceDefaults uses any SkyRoute project.
+
+**Writing a new rule** (ArchUnitNET 0.13):
+
+- **Write an allowed list as a prohibition.** `OnlyDependOn` ignores types
+  from assemblies that are not loaded, such as packages and the base class
+  library. So "only X" becomes `NotDependOnAny(Types(true).That()...)` over
+  everything that is not X. `Types(true)` includes every type the code refers
+  to; `Types()` has only the loaded ones.
+- **Select by assembly or namespace, not by an outside base type.** Base types
+  and interfaces from outside the loaded assemblies match nothing:
+  `AreAssignableTo(typeof(ControllerBase))` is always empty.
+- **A rule that selects nothing fails**, so it cannot pass by accident. A slice
+  rule whose pattern matches nothing passes, so it needs a check of its own
+  that the slices exist.
+- **Code that leaves no trace in the IL is invisible.** A `const` read is
+  inlined. The top-level statements of `Program.cs` compile to a method the
+  library skips.
+- **Run the tests in Debug**, which is what `dotnet test` does by default.
+  Optimised builds can drop dependencies.
+- **See a rule fail before trusting it.** Break it on purpose and check that
+  the message names the offending type.
 
 Run `dotnet test` after every backend change. If this skill and those tests
 disagree, the tests are right: fix the skill in the same change.

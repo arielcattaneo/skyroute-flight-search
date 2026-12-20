@@ -388,6 +388,11 @@ would be done instead.
   are re-sorted, the document label changing with the route, the colour
   contrast. A few end-to-end tests, with Playwright for example, would cover
   those first (section 7 of the architecture document).
+- **The architecture rules see only the compiled code.** ArchUnitNET reads the
+  IL. Reading a `const` leaves no dependency in it, and neither does code in the
+  top-level statements of `Program.cs`, which the library skips. An optimised
+  build can drop a few more dependencies, so the rules are meant to run in
+  Debug, the default of `dotnet test`. They pass in Release too, today.
 - **The frontend's API types are written by hand.** Each one names the C# record
   it mirrors. With a larger contract, they would be generated from the OpenAPI
   document so a renamed field fails the build.

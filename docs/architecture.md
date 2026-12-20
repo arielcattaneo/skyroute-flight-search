@@ -643,7 +643,7 @@ risk is, and where tests are cheap.
 | Search | `FlightSearchServiceTests` | Results merged; a failing provider isolated; a provider that never answers and ignores cancellation times out; a cooperative one is told to stop; caller cancellation propagates; past departures dropped; providers asked in parallel |
 | Telemetry | `FlightSearchServiceTests`, `BookingEndpointTests`, `HealthEndpointTests` | A span per provider call under the search span, with its provider, status and offer count, marked as an error when it failed or timed out, with the exception recorded; the search logged word for word; a booking logged by its reference with no name, document number or email in any entry, the application's own logs captured at every level; refused bookings logged with the reason; `/health` and `/alive` in Development only |
 | Airports and routes | `InMemoryAirportCatalogTests`, `AirportTimeTests`, `RouteTests` | Catalogue size and countries; domestic and international routes, and the document each requires; great-circle distances; offsets in both seasons, including a skipped and a repeated local time |
-| Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects, and the place of the service defaults beside them (section 9). Each rule was seen failing on a deliberate violation before it was trusted |
+| Architecture | `DependencyRuleTests` | The dependency rule between the four backend projects, and the place of the service defaults beside them, checked type by type on the compiled code with ArchUnitNET (section 9). Each rule was seen failing on a deliberate violation, with a message naming the offending type, before it was trusted |
 | API | `FlightSearchEndpointTests`, `BookingEndpointTests`, `AirportsEndpointTests`, `OpenApiDocumentTests`, `StatusEndpointTests` | Status codes; one outcome per registered airline, with the offers it returned, whatever airlines are registered; JSON with exact money and times; offer ids and the document each route requires; each validation error, with one message under the right parameter or JSON path; "today" judged at the origin airport. Bookings: 201 with `Location` and exact money, national IDs on a domestic route, read back in any case, 404; a document wrong for the route under its traveller; malformed bodies answered 400, never 500; both 409s, with nothing stored; an offer from an airline registered only in the test booked like any other. Required flags, descriptions, enum names, the booking body and the email pattern in the OpenAPI document |
 | Search screen | `search-page.spec`, `search-form.spec`, `flight-results.spec` | The search runs from the URL, once per submission, and again on a retry; each row links to the booking page with the search and the offer id, and the link opens it; loading, empty, failure and airline-notice states; the total as the headline and the per-passenger price as secondary, with three passengers; airport local times and "+1"; the cheapest first by default, `aria-sort` on the column sorted by; re-sorting sends no request and leaves the URL alone; the chosen order survives a new search; every client-side rule and its message; server errors under the field they name; focus on the first error; no axe violations |
 | Booking screens | `booking-page.spec`, `booking-form.spec`, `flight-summary.spec`, `booking-confirmation-page.spec` | The offer found again from the URL by its id, or a flight no longer available; the total as the headline, and a total shown as sent even when it is not the per-passenger price times the passengers, so nothing is computed; one block per passenger; the document label and its check switching together with the required document, a number valid for one rejected for the other; the exact request, sent once however often the button is pressed; a server error on a traveller's field under that field, other errors listed apart; both 409s; landing on the confirmation, which reads the booking and never books; no axe violations |
@@ -741,14 +741,50 @@ holds OpenTelemetry and the health checks; it references no SkyRoute project,
 and only the Api references it. `AppHost` starts the Api as a process and
 references nothing; nothing references it either.
 
-`DependencyRuleTests` enforces the rule from the compiled assemblies: the domain
-references only the base class library; the application only the domain and
-those abstractions; the infrastructure never the API or ASP.NET Core; the
-infrastructure exports nothing but its registration class; every
-`IFlightProvider` lives in the infrastructure; the infrastructure references
-neither OpenTelemetry nor the service defaults; and the service defaults
-reference no SkyRoute project. A reference from the application
-to the infrastructure cannot even compile, because it would be a cycle.
+`DependencyRuleTests` enforces the rule on the compiled code, type by type:
+
+- the domain uses only the base class library;
+- the application uses only the domain and those abstractions;
+- the infrastructure never uses the API or ASP.NET Core, and exports nothing
+  but its registration class;
+- every `IFlightProvider` lives in the infrastructure;
+- the infrastructure uses neither OpenTelemetry nor the service defaults;
+- the service defaults use no SkyRoute project.
+
+A reference from the application to the infrastructure cannot even compile,
+because it would be a cycle.
+
+**How the rules are checked.**
+
+**Decision.** With [ArchUnitNET](https://github.com/TNG/ArchUnitNET), test-only
+(Apache-2.0). It reads the IL of every type in the five backend assemblies once,
+and each rule reads as a sentence, with a reason attached. When a rule fails,
+the message names each type that broke it and what that type used. Allowed lists
+are written as prohibitions: "uses nothing outside the domain and the base class
+library". The library's "only depends on" form ignores types from assemblies
+that are not loaded, such as packages and the base class library, so it cannot
+express such a list.
+
+**Alternatives considered.**
+
+- *The hand-written checks that came first.* They read each assembly's list of
+  references, a dozen lines of reflection. That was enough for the rule between
+  projects. But a failure named the package and not the type that used it, and
+  nothing inside one assembly could be checked: which classes know a provider,
+  which code reads the clock.
+- *NetArchTest.* A smaller fluent library over the same kind of IL reading, and
+  it would do here. ArchUnitNET was chosen to try the richer of the two on a
+  small codebase: it adds cycle checks between namespaces, and its messages name
+  each offending dependency.
+
+**Cost.**
+
+- One more test package, with its own dependencies: Mono.Cecil, Newtonsoft.Json
+  and a cycle-detection library.
+- The rules see only what the IL records. A `const` read is inlined, and the
+  top-level statements of `Program.cs` compile to a method the library skips.
+  An optimised build can drop a few dependencies, so the rules are meant to run
+  in Debug, the default of `dotnet test`.
 
 **Why the layers came when they did.** The backend started with two projects,
 Api and Domain, and one rule: a layer is added when something real goes in it.
