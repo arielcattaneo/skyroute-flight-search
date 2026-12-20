@@ -121,6 +121,10 @@ Adapters must build prices with those types, so no adapter can produce a price
 that breaks them.
 
 Outside a provider's own class, no code compares a provider's name or type.
+`ProviderSeamTests` checks the type half: only the registration depends on a
+provider's class, so no adapter can reuse another airline's pricing. A name is
+a string, which leaves nothing to check in the IL, so comparisons on names are
+left to review.
 
 ## What is deliberately left out
 
@@ -192,6 +196,13 @@ broke it and what that type used.
 - an `IFlightProvider` implementation lives outside Infrastructure;
 - Infrastructure uses OpenTelemetry or ServiceDefaults;
 - ServiceDefaults uses any SkyRoute project.
+
+`ProviderSeamTests` fails when:
+
+- any type depends on an airline provider's class, other than that provider
+  itself and the `DependencyInjection` class of Infrastructure;
+- a provider is not an `internal sealed` class named `*Provider` in
+  `SkyRoute.Infrastructure.Providers`.
 
 **Writing a new rule** (ArchUnitNET 0.13):
 
